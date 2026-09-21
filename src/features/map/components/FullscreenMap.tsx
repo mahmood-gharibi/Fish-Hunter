@@ -54,6 +54,13 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
       center: [selectedCoords.lat, selectedCoords.lng],
       zoom: 14,
       zoomControl: false,
+      attributionControl: false,
+      fadeAnimation: true,
+      touchZoom: true,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      boxZoom: false,
+      keyboard: false,
     });
 
     const tileInfo = TILE_URLS[currentTile];
@@ -61,11 +68,11 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
       maxZoom: 19,
       subdomains: tileInfo.sub || ['a', 'b', 'c'],
       attribution: tileInfo.attribution,
+      crossOrigin: true,
     }).addTo(map);
 
     tileLayerRef.current = initialTileLayer;
 
-    // نشانگر ظریف موقعیت با موج‌های عمق آب
     const customIcon = L.divIcon({
       className: 'map-location-marker',
       html: `
@@ -85,9 +92,19 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
       onSelectCoords({ lat: e.latlng.lat, lng: e.latlng.lng });
     });
 
+    requestAnimationFrame(() => {
+      map.invalidateSize();
+    });
+
+    const resizeObserver = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    resizeObserver.observe(mapContainerRef.current);
+
     mapInstanceRef.current = map;
 
     return () => {
+      resizeObserver.disconnect();
       map.remove();
       mapInstanceRef.current = null;
     };
@@ -111,7 +128,12 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
       maxZoom: 19,
       subdomains: tileInfo.sub || ['a', 'b', 'c'],
       attribution: tileInfo.attribution,
+      crossOrigin: true,
     }).addTo(mapInstanceRef.current);
+
+    requestAnimationFrame(() => {
+      mapInstanceRef.current?.invalidateSize();
+    });
 
     tileLayerRef.current = newLayer;
   }, [currentTile]);

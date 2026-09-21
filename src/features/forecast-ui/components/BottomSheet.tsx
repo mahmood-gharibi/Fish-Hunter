@@ -117,7 +117,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         </div>
       )}
       {isScanning && <p role="status" className="px-4 pb-3 text-sm text-cyan-neon">در حال بررسی نقطه انتخابی...</p>}
-      {!isScanning && !biteResult && <p role="status" className="px-4 pb-3 text-sm text-slate-300">هنوز پیش‌بینی‌ای برای این نقطه آماده نیست.</p>}
+      {!isScanning && !biteResult && <p className="px-4 pb-3 text-sm text-slate-300">هنوز پیش‌بینی‌ای برای این نقطه آماده نیست.</p>}
 
       {!isScanning && biteResult && <div className="bottom-summary-grid px-3 pb-3" dir="rtl">
         <div className="bottom-summary-item bottom-summary-score">

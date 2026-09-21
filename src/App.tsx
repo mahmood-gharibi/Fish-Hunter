@@ -39,13 +39,11 @@ export const App: React.FC = () => {
     null,
   );
 
-  // اجرای پروسه هوشمند پردازش هنگام تغییر نقطه
   const runDeepDiagnostics = async (targetCoords: GeoLocation, waterOverride?: WaterDetectionResult) => {
     setIsScanning(true);
     setAnalysisError(false);
 
     try {
-      // ۱. ارزیابی هیدروگرافی
       const waterStatus = waterOverride || await WaterDetectorService.evaluateHydrography(targetCoords);
       setWaterResult(waterStatus);
 
@@ -56,14 +54,10 @@ export const App: React.FC = () => {
         return;
       }
 
-      // ۲. دریافت داده‌های Open-Meteo
       const weatherData = await OpenMeteoService.fetchMetrics(targetCoords);
-
-      // ۳. ارزیابی موتور بیوفیزیک
       const calculation = BiophysicalBiteService.calculate(weatherData.current, species, habitat);
       setBiteResult(calculation);
 
-      // به‌روزرسانی نمرات ساعتی و حذف ساعت‌های گذشته از تایم‌لاین
       const calculatedHourly = weatherData.hourly
         .filter(item => {
           const itemTime = new Date(item.timestamp);
@@ -86,8 +80,16 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    runDeepDiagnostics(coords);
-  }, [coords, species, habitat]);
+    if (typeof window === 'undefined') return;
+
+    const orientation = (window as Window & {
+      screen?: Screen & { orientation?: { type?: string } };
+    }).screen?.orientation;
+
+    if (orientation && typeof (orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> }).lock === 'function') {
+      (orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> }).lock?.('portrait').catch(() => undefined);
+    }
+  }, []);
 
   const handleLocateMe = async () => {
     setIsLocating(true);
@@ -97,6 +99,10 @@ export const App: React.FC = () => {
     } finally {
       setIsLocating(false);
     }
+  };
+
+  const handleCheckPoint = async () => {
+    await runDeepDiagnostics(coords);
   };
 
   const handleManualOverride = () => {
@@ -138,7 +144,7 @@ export const App: React.FC = () => {
         onSelectHabitat={h => setHabitat(h)}
         onManualOverrideWater={handleManualOverride}
         onRetry={() => runDeepDiagnostics(coords)}
-        onCheckPoint={() => runDeepDiagnostics(coords)}
+        onCheckPoint={handleCheckPoint}
         isScanning={isScanning}
         analysisError={analysisError}
         lastUpdated={lastUpdated}

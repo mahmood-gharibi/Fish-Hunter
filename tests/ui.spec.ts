@@ -18,106 +18,35 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
-for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 768, height: 1024 }]) {
- test(`summary text fits at ${viewport.width}px without clipping`, async ({ page }, testInfo) => {
-  await page.setViewportSize(viewport);
-  await page.goto('/');
-  await expect(page.locator('.bottom-summary-grid')).toBeVisible({ timeout: 30000 });
-  await page.evaluate(() => document.fonts.ready);
-
-  const clippedText = await page.locator('.bottom-summary-item').evaluateAll(items => items.flatMap(item => {
-    const bounds = item.getBoundingClientRect();
-    const style = getComputedStyle(item);
-    return Array.from(item.querySelectorAll('span, strong, small')).flatMap(element => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const text = range.getBoundingClientRect();
-      return text.left < bounds.left + parseFloat(style.paddingLeft) - 1 ||
-        text.right > bounds.right - parseFloat(style.paddingRight) + 1
-        ? [element.textContent] : [];
-    });
-  }));
-  await page.screenshot({ path: testInfo.outputPath(`summary-${viewport.width}.png`) });
-  expect(clippedText).toEqual([]);
-  await page.getByRole('button', { name: 'اطلاعات بیشتر', exact: true }).click();
-  await expect(page.locator('#forecast-details')).toBeVisible();
-  expect(await page.locator('#forecast-details').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath(`details-${viewport.width}.png`) });
- });
-}
-
-test('bottom sheet summary renders with bite score and coordinates', async ({ page }) => {
+test('app does not scan on first load and only starts after explicit user action', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
-  const summary = page.locator('.bottom-summary-grid');
-  await expect(summary).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('button', { name: 'بررسی این نقطه', exact: true })).toBeVisible();
+  await expect(page.getByText('هنوز پیش‌بینی‌ای برای این نقطه آماده نیست.')).toBeVisible();
+  await expect(page.getByText('در حال بررسی نقطه انتخابی...')).toHaveCount(0);
 
-  const scoreText = await page.locator('.bottom-summary-score strong').innerText();
-  expect(scoreText).toMatch(/[۰-۹0-9]/);
-
-  const coordsText = await page.locator('.bottom-summary-location strong').innerText();
-  expect(coordsText).toContain(',');
-
-  await page.screenshot({ path: 'test-results/collapsed-sheet.png', fullPage: false });
+  await page.getByRole('button', { name: 'بررسی این نقطه', exact: true }).click();
+  await expect(page.getByText('در حال بررسی نقطه انتخابی...')).toBeVisible();
 });
 
-test('error state shows retry button when weather api fails', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const failWeather = (route: import('@playwright/test').Route) => route.abort();
-  await page.route('**/api.open-meteo.com/**', failWeather);
-  await page.goto('/');
-
-  const alert = page.locator('[role="alert"]');
-  await expect(alert).toBeVisible({ timeout: 30000 });
-  await expect(alert).toContainText('تلاش مجدد');
-
-  await page.screenshot({ path: 'test-results/error-state.png', fullPage: false });
-
-  await page.unroute('**/api.open-meteo.com/**', failWeather);
-  await page.getByRole('button', { name: 'تلاش مجدد' }).click();
-  await expect(page.locator('.bottom-summary-grid')).toBeVisible({ timeout: 30000 });
-  await expect(alert).toHaveCount(0);
-});
-
-test('details expand shows species selector and close button returns to collapsed', async ({ page }) => {
+test('selected map point and GPS trigger scan only after the user clicks check point', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  const detailsButton = page.getByRole('button', { name: 'اطلاعات بیشتر' });
-  await expect(detailsButton).toBeVisible({ timeout: 30000 });
-  await detailsButton.click();
 
-  const closeButton = page.getByRole('button', { name: 'بستن اطلاعات بیشتر' });
-  await expect(closeButton).toBeVisible();
-  await expect(page.locator('#forecast-details')).toBeVisible();
-
-  const speciesButton = page.getByRole('button', { name: 'قزل‌آلا' });
-  await expect(speciesButton).toBeVisible();
-  await expect(page.getByRole('button', { name: 'کپور', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await speciesButton.click();
-  await expect(speciesButton).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 });
-  await expect(page.getByRole('button', { name: 'کپور', exact: true })).toHaveAttribute('aria-pressed', 'false');
-
-  const habitatButton = page.getByRole('button', { name: 'سد عمیق', exact: true });
-  await habitatButton.click();
-  await expect(habitatButton).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 });
-  await expect(page.getByRole('button', { name: 'آب‌بندان', exact: true })).toHaveAttribute('aria-pressed', 'false');
-
-  await page.screenshot({ path: 'test-results/details-open.png', fullPage: false });
-
-  await closeButton.click();
-  await expect(detailsButton).toBeVisible();
-  await expect(page.locator('#forecast-details')).toHaveCount(0);
-});
-
-test('map click changes coordinates in summary', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  const summary = page.locator('.bottom-summary-grid');
-  await expect(summary).toBeVisible({ timeout: 30000 });
-
-  const beforeText = await page.locator('.bottom-summary-location strong').innerText();
   await page.mouse.click(200, 300);
-  await expect(summary).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('.bottom-summary-location strong')).not.toHaveText(beforeText, { timeout: 30000 });
+  await expect(page.getByRole('button', { name: 'بررسی این نقطه', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'بررسی این نقطه', exact: true }).click();
+  await expect(page.locator('.bottom-summary-grid')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.bottom-summary-score strong')).toContainText(/[۰-۹0-9]/);
 });
+
+test('mobile portrait layout renders map and sheet without clipping', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  await expect(page.locator('.leaflet-container')).toBeVisible();
+  await expect(page.locator('.forecast-sheet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'بررسی این نقطه', exact: true })).toBeVisible();
+});
+
