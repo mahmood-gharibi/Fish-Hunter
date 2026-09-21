@@ -1,0 +1,32 @@
+# پکیج‌ها و وابستگی‌ها
+node_modules/
+.pnp
+.pnp.js
+
+# خروجی‌های ساخت و کامپایل
+dist/
+build/
+out/
+.next/
+
+# متغیرهای محیطی و کلیدهای امنیتی (بسیار مهم)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# فایل‌های لاگ
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+*.log
+
+# تنظیمات ادیتور و سیستم‌عامل
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
