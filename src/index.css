@@ -120,6 +120,77 @@ button:focus-visible {
 .map-location-marker__flow { position: absolute; width: 56px; height: 18px; left: -12px; top: 7px; border-top: 1px solid rgba(117, 232, 218, 0.5); border-bottom: 1px solid rgba(117, 232, 218, 0.32); border-radius: 50%; transform: rotate(-18deg); }
 .map-location-marker__dot { position: absolute; inset: 11px; border-radius: 999px; background: #75e8da; box-shadow: 0 0 10px rgba(117, 232, 218, 0.65); }
 
+.map-fish-marker,
+.map-target-marker {
+  background: transparent;
+  border: 0;
+}
+
+.map-fish-marker__body {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  background: linear-gradient(135deg, rgba(251, 146, 60, 0.98), rgba(249, 115, 22, 0.92), rgba(251, 191, 36, 0.9));
+  border: 2px solid rgba(255, 247, 214, 0.95);
+  border-radius: 50% 48% 52% 50%;
+  transform: rotate(-28deg);
+  box-shadow: 0 0 14px rgba(251, 146, 60, 0.7), 0 0 20px rgba(249, 115, 22, 0.38);
+}
+
+.map-fish-marker__body::before,
+.map-fish-marker__body::after {
+  content: '';
+  position: absolute;
+}
+
+.map-fish-marker__body::before {
+  width: 9px;
+  height: 9px;
+  background: rgba(255,255,255,0.26);
+  border-radius: 50%;
+  top: 6px;
+  left: 8px;
+}
+
+.map-fish-marker__body::after {
+  right: -9px;
+  top: 7px;
+  width: 12px;
+  height: 12px;
+  background: rgba(254, 215, 170, 0.9);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+  box-shadow: 0 0 10px rgba(254, 215, 170, 0.35);
+}
+
+.map-target-marker__core {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(34, 197, 94, 0.95);
+  border-radius: 50%;
+  background: rgba(34, 197, 94, 0.12);
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.45);
+}
+
+.map-target-marker__core::before,
+.map-target-marker__core::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(34, 197, 94, 0.9);
+}
+
+.map-target-marker__core::before {
+  width: 2px;
+  height: 24px;
+}
+
+.map-target-marker__core::after {
+  width: 24px;
+  height: 2px;
+}
+
 .theme-light {
   background: #eef6f5;
   color: #102a35;

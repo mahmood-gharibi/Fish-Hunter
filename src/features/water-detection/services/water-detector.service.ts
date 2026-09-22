@@ -65,6 +65,44 @@ export class WaterDetectorService {
     }
   }
 
+  public static async findNearestWaterSource(coords: GeoLocation): Promise<GeoLocation | null> {
+    const sources = await this.findWaterSourcesInRadius(coords, this.SEARCH_RADIUS_METERS);
+    if (!sources.length) {
+      const searchSteps = [6000, 18000, 45000, 100000];
+      for (const radius of searchSteps) {
+        const widerSources = await this.findWaterSourcesInRadius(coords, radius);
+        if (widerSources.length) return this.getClosestGeoLocation(coords, widerSources);
+      }
+      return null;
+    }
+
+    return this.getClosestGeoLocation(coords, sources);
+  }
+
+  public static async findWaterSourcesInRadius(coords: GeoLocation, radiusMeters: number): Promise<GeoLocation[]> {
+    const bbox = this.getBoundingBox(coords.lat, coords.lng, radiusMeters);
+    const features = await this.queryWaterFeatures(bbox);
+
+    const matches = features
+      .map(feature => ({
+        feature,
+        distanceMeters: this.featureDistance(feature, coords.lat, coords.lng),
+        point: this.getFeaturePoint(feature, coords),
+      }))
+      .filter(entry => entry.distanceMeters <= radiusMeters)
+      .map(entry => ({
+        lat: entry.point?.lat ?? coords.lat,
+        lng: entry.point?.lon ?? coords.lng,
+        title: 'منبع آب موجود در محدوده',
+      }));
+
+    return matches.filter((entry, index, array) => array.findIndex(item => item.lat === entry.lat && item.lng === entry.lng) === index);
+  }
+
+  public static calculateDistanceMeters(a: GeoLocation, b: GeoLocation): number {
+    return this.haversineMeters(a.lat, a.lng, b.lat, b.lng);
+  }
+
   private static async scanWaterFeatures(coords: GeoLocation, cacheKey: string): Promise<WaterDetectionResult> {
     let candidates: WaterFeature[];
     let externalApiUnavailable = false;
@@ -150,8 +188,24 @@ export class WaterDetectorService {
 
   private static async queryWaterFeatures(bbox: BoundingBox): Promise<WaterFeature[]> {
     const features: WaterFeature[] = [];
-    for await (const feature of geojson.deserialize(waterDataUrl, bbox)) features.push(feature as WaterFeature);
-    return features;
+
+    try {
+      const iterator = geojson.deserialize(waterDataUrl, bbox) as AsyncGenerator<WaterFeature>;
+      for await (const feature of iterator) {
+        features.push(feature as WaterFeature);
+      }
+      return features;
+    } catch {
+      try {
+        const response = await fetch(waterDataUrl);
+        if (!response.ok) return [];
+        const buffer = await response.arrayBuffer();
+        const collection = geojson.deserialize(new Uint8Array(buffer), bbox as never) as { features?: WaterFeature[] };
+        return collection.features ?? [];
+      } catch {
+        return [];
+      }
+    }
   }
 
   private static resultFromFeature(candidate: ClosestFeature): WaterDetectionResult {
@@ -174,6 +228,163 @@ export class WaterDetectorService {
     const latDelta = radiusMeters / 111320;
     const lonDelta = radiusMeters / (111320 * Math.cos((lat * Math.PI) / 180));
     return { minX: lon - lonDelta, minY: lat - latDelta, maxX: lon + lonDelta, maxY: lat + latDelta };
+  }
+
+  private static getClosestGeoLocation(origin: GeoLocation, candidates: GeoLocation[]): GeoLocation {
+    return candidates.reduce((closest, current) => {
+      const closestDistance = this.calculateDistanceMeters(origin, closest);
+      const currentDistance = this.calculateDistanceMeters(origin, current);
+      return currentDistance < closestDistance ? current : closest;
+    }, candidates[0]);
+  }
+
+  private static getCentroid(geometry: { coordinates?: unknown }): [number, number] | null {
+    const coords = geometry.coordinates as unknown;
+    if (!Array.isArray(coords) || !coords.length) return null;
+
+    const first = coords[0];
+    if (!Array.isArray(first)) return null;
+
+    const ring = first as unknown[];
+    const points: Point[] = ring
+      .filter((entry): entry is Point => Array.isArray(entry) && entry.length >= 2 && typeof entry[0] === 'number' && typeof entry[1] === 'number')
+      .map((entry: number[]) => [entry[0], entry[1]] as Point);
+
+    if (!points.length) return null;
+
+    const sum = points.reduce((acc, point) => {
+      acc[0] += point[0];
+      acc[1] += point[1];
+      return acc;
+    }, [0, 0] as [number, number]);
+
+    return [sum[0] / points.length, sum[1] / points.length];
+  }
+
+  private static getFeaturePoint(feature: WaterFeature, origin: GeoLocation): { lat: number; lon: number } | null {
+    const geometry = feature.geometry;
+    if (!geometry) return null;
+
+    if (geometry.type === 'Point') {
+      const [lon, lat] = geometry.coordinates as Point;
+      return { lat, lon };
+    }
+
+    if (geometry.type === 'Polygon') {
+      const centroid = this.getCentroid(geometry);
+      if (centroid) return { lat: centroid[1], lon: centroid[0] };
+    }
+
+    if (geometry.type === 'LineString') {
+      const result = this.getFeatureDistanceAndClosestPoint(feature, origin.lat, origin.lng);
+      return result.closestPoint;
+    }
+
+    if (geometry.type === 'MultiLineString') {
+      const result = this.getFeatureDistanceAndClosestPoint(feature, origin.lat, origin.lng);
+      return result.closestPoint;
+    }
+
+    return null;
+  }
+
+  private static getFeatureDistanceAndClosestPoint(feature: WaterFeature, lat: number, lon: number): { distanceMeters: number; closestPoint: { lat: number; lon: number } | null } {
+    const geometry = feature.geometry;
+    if (!geometry) return { distanceMeters: Number.POSITIVE_INFINITY, closestPoint: null };
+
+    if (geometry.type === 'Polygon') {
+      return this.getPolygonClosestPoint(lat, lon, geometry.coordinates as Point[][]);
+    }
+
+    if (geometry.type === 'MultiPolygon') {
+      const polygonResults = (geometry.coordinates as Point[][][]).map(polygon => this.getPolygonClosestPoint(lat, lon, polygon));
+      const best = polygonResults.reduce((bestResult, current) => current.distanceMeters < bestResult.distanceMeters ? current : bestResult, polygonResults[0] ?? { distanceMeters: Number.POSITIVE_INFINITY, closestPoint: null });
+      return best;
+    }
+
+    if (geometry.type === 'LineString') {
+      const distance = this.lineDistance(lat, lon, geometry.coordinates as Point[]);
+      return { distanceMeters: distance, closestPoint: this.closestPointOnLine(lat, lon, geometry.coordinates as Point[]) };
+    }
+
+    if (geometry.type === 'MultiLineString') {
+      const lines = (geometry.coordinates as Point[][]).map(line => ({
+        distanceMeters: this.lineDistance(lat, lon, line),
+        closestPoint: this.closestPointOnLine(lat, lon, line),
+      }));
+      const best = lines.reduce((bestResult, current) => current.distanceMeters < bestResult.distanceMeters ? current : bestResult, lines[0] ?? { distanceMeters: Number.POSITIVE_INFINITY, closestPoint: null });
+      return best;
+    }
+
+    if (geometry.type === 'Point') {
+      const [pointLon, pointLat] = geometry.coordinates as Point;
+      return { distanceMeters: this.haversineMeters(lat, lon, pointLat, pointLon), closestPoint: { lat: pointLat, lon: pointLon } };
+    }
+
+    return { distanceMeters: Number.POSITIVE_INFINITY, closestPoint: null };
+  }
+
+  private static getPolygonClosestPoint(lat: number, lon: number, rings: Point[][]): { distanceMeters: number; closestPoint: { lat: number; lon: number } | null } {
+    if (rings.length > 0 && this.isPointInPolygon(lat, lon, rings)) return { distanceMeters: 0, closestPoint: { lat, lon } };
+
+    let bestDistance = Number.POSITIVE_INFINITY;
+    let bestPoint: { lat: number; lon: number } | null = null;
+
+    for (const ring of rings) {
+      for (let index = 0; index < ring.length - 1; index += 1) {
+        const current = ring[index];
+        const next = ring[index + 1];
+        const segmentClosest = this.closestOnSegment(lat, lon, current, next);
+        if (segmentClosest.distanceMeters < bestDistance) {
+          bestDistance = segmentClosest.distanceMeters;
+          bestPoint = segmentClosest.closestPoint;
+        }
+      }
+    }
+
+    return { distanceMeters: bestDistance, closestPoint: bestPoint };
+  }
+
+  private static closestOnSegment(lat: number, lon: number, start: Point, end: Point): { distanceMeters: number; closestPoint: { lat: number; lon: number } } {
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    const px = lon * cosLat * 111320;
+    const py = lat * 111320;
+    const ax = start[0] * cosLat * 111320;
+    const ay = start[1] * 111320;
+    const bx = end[0] * cosLat * 111320;
+    const by = end[1] * 111320;
+
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSquared = dx * dx + dy * dy;
+    let ratio = 0;
+
+    if (lengthSquared !== 0) {
+      ratio = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+    }
+
+    const projectedX = ax + ratio * dx;
+    const projectedY = ay + ratio * dy;
+    const nearestLon = projectedX / (cosLat * 111320);
+    const nearestLat = projectedY / 111320;
+    const distanceMeters = Math.hypot(px - projectedX, py - projectedY);
+
+    return { distanceMeters, closestPoint: { lat: nearestLat, lon: nearestLon } };
+  }
+
+  private static closestPointOnLine(lat: number, lon: number, points: Point[]): { lat: number; lon: number } | null {
+    let bestDistance = Number.POSITIVE_INFINITY;
+    let bestPoint: { lat: number; lon: number } | null = null;
+
+    for (let index = 0; index < points.length - 1; index += 1) {
+      const candidate = this.closestOnSegment(lat, lon, points[index], points[index + 1]);
+      if (candidate.distanceMeters < bestDistance) {
+        bestDistance = candidate.distanceMeters;
+        bestPoint = candidate.closestPoint;
+      }
+    }
+
+    return bestPoint;
   }
 
   private static featureDistance(feature: WaterFeature, lat: number, lon: number): number {

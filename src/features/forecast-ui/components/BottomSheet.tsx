@@ -29,6 +29,21 @@ interface BottomSheetProps {
   lastUpdated: Date | null;
   selectedCoords: GeoLocation;
   bestHour: HourlyForecastItem | null;
+  showNoWaterAlert?: boolean;
+  onDismissNoWater?: () => void;
+  onFindNearbyWater?: () => void;
+  suggestedWaterCoords?: GeoLocation | null;
+  onAnalyzeSuggestedWater?: () => void;
+  scanRadiusMeters: number;
+  onScanRadiusChange: (value: number) => void;
+  waterDisplaySeconds: number;
+  onWaterDisplaySecondsChange: (value: number) => void;
+  showWaterMarkers: boolean;
+  onToggleShowWaterMarkers: () => void;
+  autoFocusOnWater: boolean;
+  onToggleAutoFocusOnWater: () => void;
+  fishMarkerColor: 'red' | 'green' | 'blue' | 'amber' | 'purple' | 'navy' | 'crimson' | 'slate';
+  onFishMarkerColorChange: (color: 'red' | 'green' | 'blue' | 'amber' | 'purple' | 'navy' | 'crimson' | 'slate') => void;
 }
 
 export const BottomSheet: React.FC<BottomSheetProps> = ({
@@ -47,6 +62,21 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   lastUpdated,
   selectedCoords,
   bestHour,
+  showNoWaterAlert = false,
+  onDismissNoWater,
+  onFindNearbyWater,
+  suggestedWaterCoords,
+  onAnalyzeSuggestedWater,
+  scanRadiusMeters,
+  onScanRadiusChange,
+  waterDisplaySeconds,
+  onWaterDisplaySecondsChange,
+  showWaterMarkers,
+  onToggleShowWaterMarkers,
+  autoFocusOnWater,
+  onToggleAutoFocusOnWater,
+  fishMarkerColor,
+  onFishMarkerColorChange,
 }) => {
   const [isDetailsOpen, setIsDetailsOpen] = useState<boolean>(false);
   const updatedLabel = lastUpdated ? lastUpdated.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }) : 'هنوز ثبت نشده';
@@ -75,24 +105,33 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   }
 
   // حالت ۱: خشکی قطعی (تست کویر لوت و مناطق فاقد آب)
-  if (!waterResult.hasWater) {
+  if (!waterResult.hasWater && showNoWaterAlert) {
     return (
       <div className="forecast-sheet fixed bottom-0 inset-x-0 z-[500] bg-marine-900 border-t border-red-500/40 rounded-t-3xl shadow-2xl p-5 transition-transform duration-300">
         <div className="w-12 h-1.5 bg-slate-700 rounded-full mx-auto mb-4" />
         <div className="flex items-center gap-3 text-red-400 mb-2">
           <AlertOctagon className="w-6 h-6 flex-shrink-0" />
-          <h2 className="text-base font-black">منبع آبی در شعاع ۸۰۰ متری کشف نشد!</h2>
+          <h2 className="text-base font-black">منبع آبی در شعاع ۱۰۰۰ متری کشف نشد!</h2>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed">
           مختصات انتخابی روی خشکی یا اراضی کویری قرار دارد. شانس صید ماهی دقیقاً <b className="text-red-400">۰٪</b> بوده و محاسبات سنسورها غیرفعال شده است.
         </p>
 
-        <div className="mt-4 pt-3 border-t border-marine-800 flex items-center justify-between gap-3">
-          <div className="text-[11px] text-slate-400">کنار استخر یا آب‌بندان محلی هستید؟</div>
-          <TouchButton variant="secondary" size="sm" onClick={onManualOverrideWater}>
-            <CheckCircle2 className="w-3.5 h-3.5 ml-1 text-cyan-brand" />
-            تأیید دستی آب‌بندان
-          </TouchButton>
+        <div className="mt-4 pt-3 border-t border-marine-800 space-y-3">
+          <div className="flex flex-col gap-2">
+            <TouchButton variant="secondary" size="sm" onClick={onManualOverrideWater}>
+              <CheckCircle2 className="w-3.5 h-3.5 ml-1 text-cyan-brand" />
+              تأیید دستی آب‌بندان
+            </TouchButton>
+            <TouchButton variant="accent" size="sm" onClick={onFindNearbyWater}>
+              <MapPin className="w-3.5 h-3.5 ml-1" />
+              صید یاب
+            </TouchButton>
+            <TouchButton variant="danger" size="sm" onClick={onDismissNoWater}>
+              <RotateCw className="w-3.5 h-3.5 ml-1" />
+              برگشت
+            </TouchButton>
+          </div>
         </div>
       </div>
     );
@@ -135,6 +174,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         <TouchButton variant="accent" size="lg" className="mx-3 mb-2 min-h-12" onClick={onCheckPoint} disabled={isScanning}>
           <MapPin className="w-5 h-5 ml-2" />{isScanning ? 'در حال بررسی...' : 'بررسی این نقطه'}
         </TouchButton>
+        {suggestedWaterCoords && onAnalyzeSuggestedWater && (
+          <TouchButton variant="secondary" size="sm" className="mx-3 mb-2 min-h-10" onClick={onAnalyzeSuggestedWater} disabled={isScanning}>
+            <MapPin className="w-4 h-4 ml-1" />بررسی نقطه‌ی پیشنهادی
+          </TouchButton>
+        )}
         <button type="button" onClick={() => setIsDetailsOpen(true)} className="mx-3 mb-3 min-h-10 rounded-xl border border-marine-700/70 text-sm font-bold text-slate-200 flex items-center justify-center gap-2"><Info className="w-4 h-4 text-cyan-neon" />اطلاعات بیشتر</button>
       </>}
 
