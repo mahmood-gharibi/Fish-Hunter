@@ -17,9 +17,10 @@ interface FullscreenMapProps {
   currentTile: TileProvider;
   onChangeTile: (tile: TileProvider) => void;
   onMapZoomChange?: (zoom: number) => void;
-  mapFocusRequest?: { lat: number; lng: number; zoom: number } | null;
+  mapFocusRequest?: { lat: number; lng: number; zoom: number; fitRadiusMeters?: number } | null;
   onMapFocusHandled?: () => void;
   scanPulse?: { coords: GeoLocation; color: 'green' | 'red'; radiusMeters: number; displaySeconds?: number; sources?: GeoLocation[]; showWaterMarkers?: boolean } | null;
+  scanOverlay?: { coords: GeoLocation; radiusMeters: number; sources?: GeoLocation[]; showWaterMarkers?: boolean; opacity?: number; animate?: boolean; visible?: boolean };
   onSettingsToggle?: () => void;
   fishMarkerColor?: FishMarkerColor;
 }
@@ -54,6 +55,7 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
   mapFocusRequest,
   onMapFocusHandled,
   scanPulse,
+  scanOverlay,
   onSettingsToggle,
   fishMarkerColor = 'red',
 }) => {
@@ -62,6 +64,7 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
   const markerRef = useRef<L.Marker | null>(null);
   const suggestedMarkerRef = useRef<L.Marker | null>(null);
   const scanCircleRef = useRef<L.Circle | null>(null);
+  const radarMarkerRef = useRef<L.Marker | null>(null);
   const scanLayerGroupRef = useRef<L.LayerGroup | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const resizeRafRef = useRef<number | null>(null);
@@ -236,8 +239,19 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
 
   useEffect(() => {
     if (!mapInstanceRef.current || !mapFocusRequest) return;
-    const { lat, lng, zoom } = mapFocusRequest;
-    mapInstanceRef.current.flyTo([lat, lng], zoom, { animate: true, duration: 0.9 });
+    const { lat, lng, zoom, fitRadiusMeters } = mapFocusRequest;
+    if (fitRadiusMeters) {
+      const latDelta = fitRadiusMeters / 111320;
+      const longitudeScale = Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+      const lngDelta = fitRadiusMeters / (111320 * longitudeScale);
+      const bounds = L.latLngBounds(
+        [lat - latDelta, lng - lngDelta],
+        [lat + latDelta, lng + lngDelta],
+      );
+      mapInstanceRef.current.flyToBounds(bounds, { padding: [32, 32], maxZoom: zoom, animate: true, duration: 0.9 });
+    } else {
+      mapInstanceRef.current.flyTo([lat, lng], zoom, { animate: true, duration: 0.9 });
+    }
     onMapFocusHandled?.();
   }, [mapFocusRequest, onMapFocusHandled]);
 
@@ -249,43 +263,83 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
       scanCircleRef.current.remove();
       scanCircleRef.current = null;
     }
+    if (radarMarkerRef.current) {
+      radarMarkerRef.current.remove();
+      radarMarkerRef.current = null;
+    }
     scanLayerGroupRef.current.clearLayers();
 
-    if (!scanPulse) return;
+    const display = scanPulse
+      ? { coords: scanPulse.coords, color: scanPulse.color, radiusMeters: scanPulse.radiusMeters, sources: scanPulse.sources, showWaterMarkers: scanPulse.showWaterMarkers, opacity: 0.8, animate: true }
+      : scanOverlay?.visible
+        ? { coords: scanOverlay.coords, color: 'green' as const, radiusMeters: scanOverlay.radiusMeters, sources: scanOverlay.sources, showWaterMarkers: scanOverlay.showWaterMarkers, opacity: scanOverlay.opacity ?? 0.55, animate: scanOverlay.animate ?? true }
+        : null;
 
-    const circle = L.circle([scanPulse.coords.lat, scanPulse.coords.lng], {
-      radius: scanPulse.radiusMeters,
-      color: scanPulse.color,
-      fillColor: scanPulse.color,
-      fillOpacity: 0.16,
-      opacity: 0.8,
+    if (!display) return;
+
+    const getRadarDiameter = () => {
+      const center = mapInstanceRef.current!.latLngToLayerPoint([display.coords.lat, display.coords.lng]);
+      const edge = mapInstanceRef.current!.latLngToLayerPoint([display.coords.lat + display.radiusMeters / 111320, display.coords.lng]);
+      return Math.max(120, Math.min(760, Math.abs(edge.y - center.y) * 2));
+    };
+
+    const updateRadar = () => {
+      const diameter = getRadarDiameter();
+      const icon = L.divIcon({
+        className: 'map-radar-marker',
+        html: `<div class="map-radar" style="--radar-size:${diameter}px;--radar-color:${display.color === 'red' ? '#fb5265' : '#00fff5'};--radar-glow:${display.color === 'red' ? 'rgba(251,82,101,.38)' : 'rgba(0,255,245,.34)'}"><div class="map-radar__wash"></div><div class="map-radar__ring map-radar__ring--outer"></div><div class="map-radar__ring map-radar__ring--mid"></div><div class="map-radar__ring map-radar__ring--inner"></div><div class="map-radar__crosshair"></div>${display.animate ? '<div class="map-radar__sweep"></div><div class="map-radar__pulse"></div>' : ''}<div class="map-radar__core"></div></div>`,
+        iconSize: [diameter, diameter],
+        iconAnchor: [diameter / 2, diameter / 2],
+      });
+      radarMarkerRef.current?.setIcon(icon);
+    };
+
+    const radarMarker = L.marker([display.coords.lat, display.coords.lng], {
+      icon: L.divIcon({ className: 'map-radar-marker', html: '', iconSize: [0, 0] }),
+      interactive: false,
+      zIndexOffset: 1000,
+    }).addTo(scanLayerGroupRef.current);
+    radarMarkerRef.current = radarMarker;
+    updateRadar();
+    mapInstanceRef.current.on('zoomend moveend resize', updateRadar);
+
+    const circle = L.circle([display.coords.lat, display.coords.lng], {
+      radius: display.radiusMeters,
+      color: display.color,
+      fillColor: display.color,
+      fillOpacity: display.opacity * 0.22,
+      opacity: display.opacity,
       weight: 2,
+      dashArray: display.animate ? '12 12' : undefined,
+      className: 'scan-radar-boundary',
     }).addTo(scanLayerGroupRef.current);
     scanCircleRef.current = circle;
 
-    if (scanPulse.showWaterMarkers !== false) {
-      (scanPulse.sources ?? []).forEach(source => {
+    if (display.showWaterMarkers !== false) {
+      (display.sources ?? []).forEach(source => {
         L.circleMarker([source.lat, source.lng], {
           radius: 5,
-          color: scanPulse.color,
-          fillColor: scanPulse.color,
+          color: display.color,
+          fillColor: display.color,
           fillOpacity: 0.9,
           weight: 2,
         }).addTo(scanLayerGroupRef.current!);
       });
     }
 
-    const cleanup = window.setTimeout(() => {
+    const cleanup = scanPulse ? window.setTimeout(() => {
       scanLayerGroupRef.current?.clearLayers();
       scanCircleRef.current = null;
-    }, (scanPulse.displaySeconds ?? 5) * 1000);
+    }, (scanPulse.displaySeconds ?? 5) * 1000) : null;
 
     return () => {
-      window.clearTimeout(cleanup);
+      if (cleanup) window.clearTimeout(cleanup);
+      mapInstanceRef.current?.off('zoomend moveend resize', updateRadar);
       scanLayerGroupRef.current?.clearLayers();
       scanCircleRef.current = null;
+      radarMarkerRef.current = null;
     };
-  }, [scanPulse]);
+  }, [scanPulse, scanOverlay]);
 
   return (
     <div className="relative w-full h-full">
@@ -313,7 +367,7 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
           <button
             type="button"
             onClick={onSettingsToggle}
-            className="z-[450] flex h-11 w-11 items-center justify-center rounded-full border border-violet-400/55 bg-marine-950/90 text-violet-200 shadow-lg shadow-violet-500/10 backdrop-blur-md ring-1 ring-violet-400/15 transition-all duration-300 ease-out active:scale-95"
+            className={`z-[450] flex h-11 w-11 items-center justify-center rounded-full border border-violet-400/55 bg-marine-950/90 text-violet-200 shadow-lg shadow-violet-500/10 backdrop-blur-md ring-1 ring-violet-400/15 transition-all duration-300 ease-out active:scale-95 ${isLayerMenuOpen ? 'translate-y-[3.75rem]' : 'translate-y-0'}`}
             aria-label="تنظیمات"
           >
             <Settings className="h-5 w-5" />

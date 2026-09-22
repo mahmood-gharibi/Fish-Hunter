@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Activity, Check, Eye, MapPinned, Palette, Radar, ScanLine, Timer, Waves, X } from 'lucide-react';
 import markerSvgRaw from './assets/marker.svg?raw';
 import { GeoLocation, WaterDetectionResult, BiteCalculationResult, HourlyForecastItem, TargetFishSpecies, HabitatType } from './core/types/forecast';
 import { FullscreenMap } from './features/map/components/FullscreenMap';
@@ -77,7 +78,7 @@ export const App: React.FC = () => {
   const [species, setSpecies] = useState<TargetFishSpecies>(persistedState?.species || 'carp');
   const [habitat, setHabitat] = useState<HabitatType>(persistedState?.habitat || 'shallow_reservoir');
   const [mapZoom, setMapZoom] = useState<number>(persistedState?.mapZoom || 14);
-  const [mapFocusRequest, setMapFocusRequest] = useState<{ lat: number; lng: number; zoom: number } | null>(null);
+  const [mapFocusRequest, setMapFocusRequest] = useState<{ lat: number; lng: number; zoom: number; fitRadiusMeters?: number } | null>(null);
   const [showNoWaterAlert, setShowNoWaterAlert] = useState<boolean>(false);
   const [lastValidWaterResult, setLastValidWaterResult] = useState<WaterDetectionResult>(DEFAULT_WATER_RESULT);
   const [fallbackWaterCoords, setFallbackWaterCoords] = useState<GeoLocation | null>(null);
@@ -86,6 +87,11 @@ export const App: React.FC = () => {
   const [waterDisplaySeconds, setWaterDisplaySeconds] = useState<number>(persistedState?.waterDisplaySeconds ?? 5);
   const [showWaterMarkers, setShowWaterMarkers] = useState<boolean>(persistedState?.showWaterMarkers ?? true);
   const [autoFocusOnWater, setAutoFocusOnWater] = useState<boolean>(persistedState?.autoFocusOnWater ?? true);
+  const [showScanArea, setShowScanArea] = useState<boolean>(persistedState?.showScanArea ?? true);
+  const [showNearbyWaterSources, setShowNearbyWaterSources] = useState<boolean>(persistedState?.showNearbyWaterSources ?? true);
+  const [scanOpacity, setScanOpacity] = useState<number>(persistedState?.scanOpacity ?? 55);
+  const [scanAnimation, setScanAnimation] = useState<boolean>(persistedState?.scanAnimation ?? true);
+  const [persistentWaterSources, setPersistentWaterSources] = useState<GeoLocation[]>([]);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [fishMarkerColor, setFishMarkerColor] = useState<FishMarkerColor>(persistedState?.fishMarkerColor || 'red');
   const [scanPulse, setScanPulse] = useState<{ coords: GeoLocation; color: 'green' | 'red'; radiusMeters: number; displaySeconds: number; sources?: GeoLocation[]; showWaterMarkers?: boolean } | null>(null);
@@ -110,6 +116,22 @@ export const App: React.FC = () => {
   }, [scanPulse]);
 
   useEffect(() => {
+    let cancelled = false;
+    if (!showNearbyWaterSources) {
+      setPersistentWaterSources([]);
+      return () => { cancelled = true; };
+    }
+
+    WaterDetectorService.findWaterSourcesInRadius(coords, scanRadiusMeters).then(sources => {
+      if (!cancelled) setPersistentWaterSources(sources);
+    }).catch(() => {
+      if (!cancelled) setPersistentWaterSources([]);
+    });
+
+    return () => { cancelled = true; };
+  }, [coords.lat, coords.lng, scanRadiusMeters, showNearbyWaterSources]);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const snapshot = {
@@ -123,10 +145,14 @@ export const App: React.FC = () => {
       showWaterMarkers,
       autoFocusOnWater,
       fishMarkerColor,
+      showScanArea,
+      showNearbyWaterSources,
+      scanOpacity,
+      scanAnimation,
     };
 
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-  }, [coords, currentTile, mapZoom, species, habitat, scanRadiusMeters, waterDisplaySeconds, showWaterMarkers, autoFocusOnWater, fishMarkerColor]);
+  }, [coords, currentTile, mapZoom, species, habitat, scanRadiusMeters, waterDisplaySeconds, showWaterMarkers, autoFocusOnWater, fishMarkerColor, showScanArea, showNearbyWaterSources, scanOpacity, scanAnimation]);
 
   const runDeepDiagnostics = async (targetCoords: GeoLocation, waterOverride?: WaterDetectionResult) => {
     setIsScanning(true);
@@ -136,7 +162,7 @@ export const App: React.FC = () => {
       const waterStatus = waterOverride || await WaterDetectorService.evaluateHydrography(targetCoords);
       const nearbySources = await WaterDetectorService.findWaterSourcesInRadius(targetCoords, scanRadiusMeters);
       setWaterResult(waterStatus);
-      setScanPulse({ coords: targetCoords, color: waterStatus.hasWater ? 'green' : 'red', radiusMeters: scanRadiusMeters, displaySeconds: waterDisplaySeconds, sources: nearbySources, showWaterMarkers });
+      setScanPulse({ coords: targetCoords, color: waterStatus.hasWater ? 'green' : 'red', radiusMeters: scanRadiusMeters, displaySeconds: waterDisplaySeconds, sources: nearbySources, showWaterMarkers: showWaterMarkers && showNearbyWaterSources });
 
       if (!waterStatus.hasWater) {
         setShowNoWaterAlert(true);
@@ -199,9 +225,7 @@ export const App: React.FC = () => {
   };
 
   const handleCheckPoint = async () => {
-    if (mapZoom < 13.5) {
-      setMapFocusRequest({ lat: coords.lat, lng: coords.lng, zoom: 14 });
-    }
+    setMapFocusRequest({ lat: coords.lat, lng: coords.lng, zoom: 14, fitRadiusMeters: scanRadiusMeters });
     await runDeepDiagnostics(coords);
   };
 
@@ -236,7 +260,7 @@ export const App: React.FC = () => {
       setNearestWaterSuggestion(null);
       setShowNoWaterAlert(true);
       const noWaterSources = await WaterDetectorService.findWaterSourcesInRadius(coords, scanRadiusMeters);
-      setScanPulse({ coords, color: 'red', radiusMeters: scanRadiusMeters, displaySeconds: waterDisplaySeconds, sources: noWaterSources, showWaterMarkers });
+      setScanPulse({ coords, color: 'red', radiusMeters: scanRadiusMeters, displaySeconds: waterDisplaySeconds, sources: noWaterSources, showWaterMarkers: showWaterMarkers && showNearbyWaterSources });
       return;
     }
 
@@ -258,7 +282,7 @@ export const App: React.FC = () => {
       setMapFocusRequest({ lat: nearest.lat, lng: nearest.lng, zoom: 14 });
     }
     const nearbySources = await WaterDetectorService.findWaterSourcesInRadius(nearest, scanRadiusMeters);
-    setScanPulse({ coords: nearest, color: 'green', radiusMeters: scanRadiusMeters, displaySeconds: waterDisplaySeconds, sources: nearbySources, showWaterMarkers });
+    setScanPulse({ coords: nearest, color: 'green', radiusMeters: scanRadiusMeters, displaySeconds: waterDisplaySeconds, sources: nearbySources, showWaterMarkers: showWaterMarkers && showNearbyWaterSources });
   };
 
   const handleAnalyzeSuggestedWater = async () => {
@@ -292,6 +316,7 @@ export const App: React.FC = () => {
         mapFocusRequest={mapFocusRequest}
         onMapFocusHandled={() => setMapFocusRequest(null)}
         scanPulse={scanPulse}
+        scanOverlay={{ coords, radiusMeters: scanRadiusMeters, sources: persistentWaterSources, showWaterMarkers: showNearbyWaterSources, opacity: scanOpacity / 100, animate: scanAnimation, visible: showScanArea }}
         onSettingsToggle={() => setSettingsOpen(value => !value)}
         fishMarkerColor={fishMarkerColor}
       />
@@ -299,23 +324,25 @@ export const App: React.FC = () => {
       <SonarOverlay isScanning={isScanning} statusText="در حال واکشی و آنالیز..." />
 
       {settingsOpen && (
-        <div className="fixed inset-0 z-[700] bg-slate-950/70 backdrop-blur-[2px]" onClick={() => setSettingsOpen(false)}>
-          <aside className="absolute inset-y-0 right-0 w-[min(32rem,92vw)] bg-[#07141c] border-l border-white/10 shadow-2xl shadow-black/40 overflow-y-auto" onClick={event => event.stopPropagation()}>
-            <div className="sticky top-0 z-10 border-b border-white/10 bg-[#07141c]/90 px-4 py-4 backdrop-blur-md md:px-5">
+        <div className="fixed inset-0 z-[700] bg-[#02080d]/75 backdrop-blur-sm" onClick={() => setSettingsOpen(false)}>
+          <aside className="absolute inset-y-0 right-0 w-[min(35rem,94vw)] overflow-y-auto border-l border-cyan-brand/20 bg-[#06131b] shadow-2xl shadow-black/60" onClick={event => event.stopPropagation()}>
+            <div className="sticky top-0 z-10 border-b border-cyan-brand/15 bg-[#06131b]/95 px-5 py-5 backdrop-blur-xl md:px-7">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10px] tracking-[0.18em] text-slate-400 uppercase">Preferences</p>
-                  <h3 className="mt-1 text-xl font-black text-slate-100">تنظیمات صید</h3>
+                  <p className="text-[10px] font-bold tracking-[0.22em] text-cyan-brand uppercase">FISHCAST / CONTROL</p>
+                  <h3 className="mt-2 text-2xl font-black text-slate-50">مرکز کنترل نقشه</h3>
+                  <p className="mt-1 text-xs text-slate-400">نمایش و رفتار محدوده‌ی جست‌وجو را تنظیم کنید</p>
                 </div>
-                <button type="button" onClick={() => setSettingsOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-lg text-slate-200 transition hover:bg-white/10">×</button>
+                <button type="button" onClick={() => setSettingsOpen(false)} className="settings-close" aria-label="بستن تنظیمات"><X className="h-4 w-4" /></button>
               </div>
             </div>
 
-            <div className="space-y-4 p-4 md:p-5">
-              <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/5 p-3.5">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-cyan-200">اسکن</span>
-                  <span className="text-[10px] text-slate-400">تنظیمات فعال</span>
+            <div className="space-y-5 p-5 md:p-7">
+              <div className="settings-panel settings-panel--cyan">
+                <div className="settings-panel-heading">
+                  <div className="settings-heading-icon"><Radar className="h-5 w-5" /></div>
+                  <div><span className="settings-kicker">SCAN FIELD</span><h4 className="settings-title">محدوده‌ی اسکن</h4></div>
+                  <span className="settings-live"><i /> فعال</span>
                 </div>
                 <label className="block text-[11px] text-slate-300">
                   <div className="mb-2 flex items-center justify-between gap-3">
@@ -324,12 +351,18 @@ export const App: React.FC = () => {
                   </div>
                   <input type="range" min={500} max={3000} step={100} value={scanRadiusMeters} onChange={event => setScanRadiusMeters(Number(event.target.value))} className="w-full accent-cyan-brand" />
                 </label>
+                <div className="mt-4 space-y-2">
+                  <label className="settings-toggle"><span className="settings-toggle-icon"><ScanLine /></span><span><b>نمایش دائمی محدوده</b><small>حلقه‌ی اسکن روی نقشه باقی بماند</small></span><input type="checkbox" checked={showScanArea} onChange={() => setShowScanArea(value => !value)} /></label>
+                  <label className="settings-toggle"><span className="settings-toggle-icon"><Activity /></span><span><b>انیمیشن رادار</b><small>پرتو چرخان و موج‌های اسکن</small></span><input type="checkbox" checked={scanAnimation} onChange={() => setScanAnimation(value => !value)} /></label>
+                </div>
+                <label className="settings-range mt-4 block"><div className="mb-2 flex items-center justify-between gap-3"><span>شفافیت لایه</span><strong className="text-cyan-neon">{scanOpacity}%</strong></div><input type="range" min={15} max={90} step={5} value={scanOpacity} onChange={event => setScanOpacity(Number(event.target.value))} className="w-full accent-cyan-brand" /></label>
               </div>
 
-              <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-3.5">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-amber-200">نمایش منابع</span>
-                  <span className="text-[10px] text-slate-400">{waterDisplaySeconds} ثانیه</span>
+              <div className="settings-panel settings-panel--amber">
+                <div className="settings-panel-heading">
+                  <div className="settings-heading-icon"><Waves className="h-5 w-5" /></div>
+                  <div><span className="settings-kicker">WATER SOURCES</span><h4 className="settings-title">منابع آبی نزدیک</h4></div>
+                  <span className={`settings-state ${showNearbyWaterSources ? 'settings-state--on' : ''}`}>{showNearbyWaterSources ? 'روشن' : 'خاموش'}</span>
                 </div>
                 <label className="block text-[11px] text-slate-300">
                   <div className="mb-2 flex items-center justify-between gap-3">
@@ -338,12 +371,14 @@ export const App: React.FC = () => {
                   </div>
                   <input type="range" min={2} max={12} step={1} value={waterDisplaySeconds} onChange={event => setWaterDisplaySeconds(Number(event.target.value))} className="w-full accent-amber-gold" />
                 </label>
+                <label className="settings-toggle settings-toggle--featured mt-4"><span className="settings-toggle-icon"><MapPinned /></span><span><b>نمایش منابع در محدوده</b><small>منابع آب روی نقشه قابل مشاهده باشند</small></span><input type="checkbox" checked={showNearbyWaterSources} onChange={() => setShowNearbyWaterSources(value => !value)} /></label>
               </div>
 
-              <div className="rounded-2xl border border-violet-500/20 bg-violet-500/5 p-3.5">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-violet-200">رنگ نمای صیادی</span>
-                  <strong className="text-[11px] text-violet-200">{FISH_MARKER_COLORS.find(item => item.key === fishMarkerColor)?.label}</strong>
+              <div className="settings-panel settings-panel--violet">
+                <div className="settings-panel-heading">
+                  <div className="settings-heading-icon"><Palette className="h-5 w-5" /></div>
+                  <div><span className="settings-kicker">MAP MARKER</span><h4 className="settings-title">رنگ نمای صیادی</h4></div>
+                  <strong className="settings-state settings-state--on">{FISH_MARKER_COLORS.find(item => item.key === fishMarkerColor)?.label}</strong>
                 </div>
                 <div className="grid grid-cols-4 gap-2">
                   {FISH_MARKER_COLORS.map(color => (
@@ -363,16 +398,9 @@ export const App: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-slate-200">
-                  <span>نمایش نشانگرهای آب</span>
-                  <input type="checkbox" checked={showWaterMarkers} onChange={() => setShowWaterMarkers(value => !value)} className="h-4 w-4 accent-cyan-brand" />
-                </label>
-
-                <label className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-slate-200">
-                  <span>تمرکز خودکار روی آب پیشنهادی</span>
-                  <input type="checkbox" checked={autoFocusOnWater} onChange={() => setAutoFocusOnWater(value => !value)} className="h-4 w-4 accent-cyan-brand" />
-                </label>
+              <div className="settings-panel settings-panel--neutral space-y-2">
+                <label className="settings-toggle"><span className="settings-toggle-icon"><Timer /></span><span><b>تمرکز خودکار روی آب پیشنهادی</b><small>پس از یافتن منبع، نقشه جابه‌جا شود</small></span><input type="checkbox" checked={autoFocusOnWater} onChange={() => setAutoFocusOnWater(value => !value)} /></label>
+                <div className="settings-footnote"><Eye className="h-3.5 w-3.5" /> منابع فقط با اجازه‌ی شما روی نقشه نمایش داده می‌شوند <Check className="mr-auto h-3.5 w-3.5 text-cyan-neon" /></div>
               </div>
             </div>
           </aside>
