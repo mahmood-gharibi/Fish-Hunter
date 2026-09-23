@@ -302,7 +302,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="relative h-dvh w-screen max-w-full overflow-hidden bg-marine-950 font-vazir">
+    <div className="app-shell relative h-screen min-h-screen w-screen max-w-full overflow-hidden bg-marine-950 font-vazir">
       <FullscreenMap
         selectedCoords={coords}
         suggestedCoords={fallbackWaterCoords}

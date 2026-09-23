@@ -31,6 +31,20 @@ body {
   touch-action: manipulation;
 }
 
+.app-shell {
+  width: 100vw;
+  height: 100%;
+  min-height: 100vh;
+  background: #030810;
+}
+
+@supports (height: 100dvh) {
+  .app-shell {
+    min-height: 100dvh;
+    height: 100dvh;
+  }
+}
+
 .map-radar-marker { border: 0; background: transparent; pointer-events: none; }
 .map-radar { position: relative; width: var(--radar-size); height: var(--radar-size); border-radius: 50%; isolation: isolate; opacity: .98; transform: translateZ(0); filter: drop-shadow(0 0 8px var(--radar-glow)); }
 .map-radar::before { content: ''; position: absolute; inset: 2%; z-index: 0; border: 1px solid rgba(255,255,255,.5); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.55), inset 0 0 0 1px rgba(0,0,0,.38); }

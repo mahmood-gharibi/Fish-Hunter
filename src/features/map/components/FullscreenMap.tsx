@@ -465,8 +465,8 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
   }, [scanPulse, scanOverlay]);
 
   return (
-    <div className="relative w-full h-full">
-      <div ref={mapContainerRef} className="w-full h-full z-0" />
+    <div className="relative h-full min-h-0 w-full">
+      <div ref={mapContainerRef} className="relative z-0 h-full min-h-0 w-full" />
 
       <div className="absolute left-4 top-4 z-[450] flex flex-col items-start gap-2">
         <TileLayerSwitch
