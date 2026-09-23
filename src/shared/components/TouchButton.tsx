@@ -12,7 +12,7 @@ export const TouchButton: React.FC<TouchButtonProps> = ({
   className = '',
   ...props
 }) => {
-  const baseClasses = 'min-h-11 min-w-11 inline-flex items-center justify-center font-medium transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none rounded-xl';
+  const baseClasses = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl font-medium transition-[transform,background-color,border-color,box-shadow] duration-200 active:scale-[.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-neon focus-visible:ring-offset-2 focus-visible:ring-offset-marine-950 disabled:pointer-events-none disabled:opacity-50';
   
   const sizeClasses = {
     sm: 'px-3 py-1.5 text-xs',

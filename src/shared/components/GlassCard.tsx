@@ -10,7 +10,7 @@ export const GlassCard: React.FC<GlassCardProps> = ({ children, className = '', 
   return (
     <div
       onClick={onClick}
-      className={`bg-marine-850/80 backdrop-blur-md border border-marine-700/60 rounded-2xl shadow-xl shadow-marine-950/40 ${className}`}
+      className={`rounded-2xl border border-white/10 bg-marine-850/80 shadow-xl shadow-marine-950/40 backdrop-blur-md ${onClick ? 'cursor-pointer transition-colors hover:border-cyan-brand/40 focus-within:border-cyan-brand/40' : ''} ${className}`}
     >
       {children}
     </div>

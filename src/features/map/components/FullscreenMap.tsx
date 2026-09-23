@@ -6,8 +6,6 @@ import { GeoLocation } from '../../../core/types/forecast';
 import { TileProvider, TileLayerSwitch } from './TileLayerSwitch';
 import { Navigation, Settings } from 'lucide-react';
 
-type FishMarkerColor = 'red' | 'green' | 'blue' | 'amber' | 'purple' | 'navy' | 'crimson' | 'slate';
-
 interface FullscreenMapProps {
   selectedCoords: GeoLocation;
   suggestedCoords?: GeoLocation | null;
@@ -22,7 +20,6 @@ interface FullscreenMapProps {
   scanPulse?: { coords: GeoLocation; color: 'green' | 'red'; radiusMeters: number; displaySeconds?: number; sources?: GeoLocation[]; showWaterMarkers?: boolean } | null;
   scanOverlay?: { coords: GeoLocation; radiusMeters: number; sources?: GeoLocation[]; showWaterMarkers?: boolean; opacity?: number; animate?: boolean; visible?: boolean };
   onSettingsToggle?: () => void;
-  fishMarkerColor?: FishMarkerColor;
 }
 
 const TILE_URLS: Record<TileProvider, { url: string; sub?: string[]; attribution?: string }> = {
@@ -57,7 +54,6 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
   scanPulse,
   scanOverlay,
   onSettingsToggle,
-  fishMarkerColor = 'red',
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -70,22 +66,11 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
   const resizeRafRef = useRef<number | null>(null);
   const [isLayerMenuOpen, setIsLayerMenuOpen] = useState(false);
 
-  const fishPalette: Record<FishMarkerColor, string> = {
-    red: '#ef4444',
-    green: '#22c55e',
-    blue: '#2563eb',
-    amber: '#f59e0b',
-    purple: '#8b5cf6',
-    navy: '#0f172a',
-    crimson: '#dc2626',
-    slate: '#475569',
-  };
-
-  const getFishIcon = (color: FishMarkerColor, zoom: number = 14) => {
+  const getFishIcon = (zoom: number = 14) => {
     const scale = Math.min(1.35, Math.max(0.72, 0.82 + (zoom - 12) * 0.11));
     const baseSize = Math.round(52 * scale);
     const svgMarkup = markerSvgRaw
-      .replace(/fill="#000000"/gi, `fill="${fishPalette[color]}"`)
+      .replace(/fill="#000000"/gi, 'fill="#ef4444"')
       .replace(/stroke-width="1"/gi, 'stroke-width="0"')
       .replace(/width="48"/gi, `width="${baseSize}"`)
       .replace(/height="48"/gi, `height="${baseSize}"`)
@@ -161,7 +146,7 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
 
     tileLayerRef.current = initialTileLayer;
 
-    const fishIcon = getFishIcon(fishMarkerColor, map.getZoom());
+    const fishIcon = getFishIcon(map.getZoom());
 
     const targetIcon = L.divIcon({
       className: 'map-target-marker',
@@ -223,16 +208,10 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
   }, [selectedCoords]);
 
   useEffect(() => {
-    if (!markerRef.current || !mapInstanceRef.current) return;
-    const nextIcon = getFishIcon(fishMarkerColor, mapInstanceRef.current.getZoom());
-    markerRef.current.setIcon(nextIcon);
-  }, [fishMarkerColor]);
-
-  useEffect(() => {
     if (!mapInstanceRef.current || !markerRef.current) return;
 
     const handleZoomChange = () => {
-      const nextIcon = getFishIcon(fishMarkerColor, mapInstanceRef.current!.getZoom());
+      const nextIcon = getFishIcon(mapInstanceRef.current!.getZoom());
       markerRef.current?.setIcon(nextIcon);
     };
 
@@ -240,7 +219,7 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
     return () => {
       mapInstanceRef.current?.off('zoomend', handleZoomChange);
     };
-  }, [fishMarkerColor]);
+  }, []);
 
   useEffect(() => {
     if (!mapInstanceRef.current) return;
@@ -321,9 +300,12 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
 
     const updateRadar = () => {
       const diameter = getRadarDiameter();
+      const radarTheme = display.color === 'red'
+        ? { ink: '#ff4f6d', hot: '#ffd1d9', sweep: 'rgba(255,79,109,.48)', glow: 'rgba(255,79,109,.34)' }
+        : { ink: '#22d3a7', hot: '#c9fff0', sweep: 'rgba(34,211,167,.48)', glow: 'rgba(34,211,167,.32)' };
       const icon = L.divIcon({
         className: 'map-radar-marker',
-        html: `<div class="map-radar" style="--radar-size:${diameter}px;--radar-color:${display.color === 'red' ? '#fb5265' : '#00fff5'};--radar-glow:${display.color === 'red' ? 'rgba(251,82,101,.38)' : 'rgba(0,255,245,.34)'}"><div class="map-radar__wash"></div><div class="map-radar__ring map-radar__ring--outer"></div><div class="map-radar__ring map-radar__ring--mid"></div><div class="map-radar__ring map-radar__ring--inner"></div><div class="map-radar__crosshair"></div>${display.animate ? '<div class="map-radar__sweep"></div><div class="map-radar__pulse"></div>' : ''}<div class="map-radar__core"></div></div>`,
+        html: `<div class="map-radar" style="--radar-size:${diameter}px;--radar-ink:${radarTheme.ink};--radar-hot:${radarTheme.hot};--radar-sweep:${radarTheme.sweep};--radar-glow:${radarTheme.glow}"><div class="map-radar__halo"></div><div class="map-radar__wash"></div><div class="map-radar__ring map-radar__ring--outer"></div><div class="map-radar__ring map-radar__ring--mid"></div><div class="map-radar__ring map-radar__ring--inner"></div><div class="map-radar__crosshair"></div>${display.animate ? '<div class="map-radar__sweep"></div><div class="map-radar__pulse"></div>' : ''}<div class="map-radar__core"><span></span></div></div>`,
         iconSize: [diameter, diameter],
         iconAnchor: [diameter / 2, diameter / 2],
       });
@@ -341,8 +323,8 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
 
     const circle = L.circle([display.coords.lat, display.coords.lng], {
       radius: display.radiusMeters,
-      color: display.color,
-      fillColor: display.color,
+      color: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+      fillColor: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
       fillOpacity: display.opacity * 0.22,
       opacity: display.opacity,
       weight: 2,
@@ -357,8 +339,8 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
         if (!geometry || !geometry.type) {
           L.circleMarker([source.lat, source.lng], {
             radius: 5,
-            color: display.color,
-            fillColor: display.color,
+            color: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+            fillColor: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
             fillOpacity: 0.9,
             weight: 2,
           }).addTo(scanLayerGroupRef.current!);
@@ -457,8 +439,8 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
 
           L.circleMarker([source.lat, source.lng], {
             radius: 5,
-            color: display.color,
-            fillColor: display.color,
+            color: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+            fillColor: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
             fillOpacity: 0.9,
             weight: 2,
           }).addTo(scanLayerGroupRef.current!);

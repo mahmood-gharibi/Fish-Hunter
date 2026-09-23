@@ -34,16 +34,6 @@ interface BottomSheetProps {
   onFindNearbyWater?: () => void;
   suggestedWaterCoords?: GeoLocation | null;
   onAnalyzeSuggestedWater?: () => void;
-  scanRadiusMeters: number;
-  onScanRadiusChange: (value: number) => void;
-  waterDisplaySeconds: number;
-  onWaterDisplaySecondsChange: (value: number) => void;
-  showWaterMarkers: boolean;
-  onToggleShowWaterMarkers: () => void;
-  autoFocusOnWater: boolean;
-  onToggleAutoFocusOnWater: () => void;
-  fishMarkerColor: 'red' | 'green' | 'blue' | 'amber' | 'purple' | 'navy' | 'crimson' | 'slate';
-  onFishMarkerColorChange: (color: 'red' | 'green' | 'blue' | 'amber' | 'purple' | 'navy' | 'crimson' | 'slate') => void;
 }
 
 export const BottomSheet: React.FC<BottomSheetProps> = ({
@@ -67,16 +57,6 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   onFindNearbyWater,
   suggestedWaterCoords,
   onAnalyzeSuggestedWater,
-  scanRadiusMeters,
-  onScanRadiusChange,
-  waterDisplaySeconds,
-  onWaterDisplaySecondsChange,
-  showWaterMarkers,
-  onToggleShowWaterMarkers,
-  autoFocusOnWater,
-  onToggleAutoFocusOnWater,
-  fishMarkerColor,
-  onFishMarkerColorChange,
 }) => {
   const [isDetailsOpen, setIsDetailsOpen] = useState<boolean>(false);
   const updatedLabel = lastUpdated ? lastUpdated.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }) : 'هنوز ثبت نشده';
@@ -158,15 +138,15 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       {isScanning && <p role="status" className="px-4 pb-3 text-sm text-cyan-neon">در حال بررسی نقطه انتخابی...</p>}
       {!isScanning && !biteResult && <p className="px-4 pb-3 text-sm text-slate-300">هنوز پیش‌بینی‌ای برای این نقطه آماده نیست.</p>}
 
-      {!isScanning && biteResult && <div className="bottom-summary-grid px-3 pb-3" dir="rtl">
-        <div className="bottom-summary-item bottom-summary-score">
-          <span>شاخص شرایط صید</span>
-          <strong style={{ color: biteResult.colorHex }}>{biteResult.totalBiteScore.toLocaleString('fa-IR')}٪</strong>
-          <small>{biteResult.ratingLabel}</small>
+      {!isScanning && biteResult && <div className="bottom-summary-grid grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2 px-3 pb-3" dir="rtl">
+        <div className="bottom-summary-score bottom-summary-item flex min-h-[5.25rem] flex-col justify-center gap-1 overflow-hidden rounded-xl bg-cyan-brand/[.18] px-3 py-2">
+          <span className="text-[10px] text-slate-300 sm:text-[11px]">شاخص شرایط صید</span>
+          <strong className="text-[clamp(2.2rem,7vw,4.2rem)] font-black leading-[1.08]" style={{ color: biteResult.colorHex }}>{biteResult.totalBiteScore.toLocaleString('fa-IR')}٪</strong>
+          <small className="text-[10px] text-slate-200 sm:text-[11px]">{biteResult.ratingLabel}</small>
         </div>
-        <div className="bottom-summary-item bottom-summary-time">
-          <span><Clock3 className="inline w-4 h-4 ml-1" />بهترین ساعت</span>
-          <strong>{bestHour?.timeLabel || 'نامشخص'}</strong>
+        <div className="bottom-summary-time bottom-summary-item flex min-h-[5.25rem] flex-col justify-center gap-1 overflow-hidden rounded-xl bg-amber-gold/[.15] px-3 py-2">
+          <span className="text-[10px] text-slate-300 sm:text-[11px]"><Clock3 className="ml-1 inline h-4 w-4" />بهترین ساعت</span>
+          <strong className="whitespace-nowrap text-[clamp(1.1rem,4vw,1.9rem)] font-black leading-[1.08] text-slate-50">{bestHour?.timeLabel || 'نامشخص'}</strong>
         </div>
       </div>}
 
