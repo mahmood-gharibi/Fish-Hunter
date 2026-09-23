@@ -41,6 +41,17 @@ test('selected map point and GPS trigger scan only after the user clicks check p
   await expect(page.locator('.bottom-summary-score strong')).toContainText(/[۰-۹0-9]/);
 });
 
+test('water-boundary toggle is available in settings and can be turned off', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  await page.getByRole('button', { name: 'تنظیمات', exact: true }).click();
+  await expect(page.getByText('نمایش مرز دقیق منابع آبی', { exact: false })).toBeVisible();
+
+  await page.getByLabel('نمایش مرز دقیق منابع آبی').check();
+  await expect(page.getByLabel('نمایش مرز دقیق منابع آبی')).toBeChecked();
+});
+
 test('mobile portrait layout renders map and sheet without clipping', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

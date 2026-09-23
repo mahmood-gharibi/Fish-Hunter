@@ -99,6 +99,42 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
     });
   };
 
+  const getWaterBoundaryStyle = (source: { geometry?: { type?: string }; properties?: Record<string, string | null | undefined> } = {}) => {
+    const geometryType = source.geometry?.type;
+
+    if (geometryType === 'LineString' || geometryType === 'MultiLineString') {
+      return { color: '#ef4444', fillColor: '#f97316', fillOpacity: 0.24, weight: 3 };
+    }
+
+    if (geometryType === 'Polygon' || geometryType === 'MultiPolygon') {
+      return { color: '#dc2626', fillColor: '#f97316', fillOpacity: 0.26, weight: 2.4 };
+    }
+
+    const rawType = String(
+      source.properties?.fclass ||
+      source.properties?.type ||
+      source.properties?.natural ||
+      source.properties?.waterway ||
+      source.properties?.water ||
+      source.properties?.landuse ||
+      '',
+    ).toLowerCase();
+
+    if (rawType.includes('river') || rawType.includes('stream') || rawType.includes('canal') || rawType.includes('drain')) {
+      return { color: '#ef4444', fillColor: '#f97316', fillOpacity: 0.24, weight: 3 };
+    }
+
+    if (rawType.includes('reservoir') || rawType.includes('lake') || rawType.includes('pond') || rawType.includes('basin') || rawType.includes('wetland')) {
+      return { color: '#dc2626', fillColor: '#f97316', fillOpacity: 0.26, weight: 2.4 };
+    }
+
+    if (rawType.includes('marine') || rawType.includes('coast') || rawType.includes('bay') || rawType.includes('sea')) {
+      return { color: '#b91c1c', fillColor: '#f97316', fillOpacity: 0.26, weight: 2.4 };
+    }
+
+    return { color: '#ef4444', fillColor: '#f97316', fillOpacity: 0.26, weight: 2.2 };
+  };
+
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
@@ -317,13 +353,118 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
 
     if (display.showWaterMarkers !== false) {
       (display.sources ?? []).forEach(source => {
-        L.circleMarker([source.lat, source.lng], {
-          radius: 5,
-          color: display.color,
-          fillColor: display.color,
-          fillOpacity: 0.9,
-          weight: 2,
-        }).addTo(scanLayerGroupRef.current!);
+        const geometry = (source as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
+        if (!geometry || !geometry.type) {
+          L.circleMarker([source.lat, source.lng], {
+            radius: 5,
+            color: display.color,
+            fillColor: display.color,
+            fillOpacity: 0.9,
+            weight: 2,
+          }).addTo(scanLayerGroupRef.current!);
+          return;
+        }
+
+        const toLatLng = (point: unknown): [number, number] | null => {
+          if (!Array.isArray(point) || point.length < 2) return null;
+          const [lon, lat] = point as [number, number];
+          if (typeof lon !== 'number' || typeof lat !== 'number') return null;
+          return [lat, lon];
+        };
+
+        const drawFeature = (shape: { type: string; coordinates: unknown }) => {
+          const boundaryStyle = getWaterBoundaryStyle(source as { geometry?: { type?: string }; properties?: Record<string, string | null | undefined> });
+
+          if (shape.type === 'Polygon') {
+            const rings = shape.coordinates as unknown[] | undefined;
+            const coordinates = Array.isArray(rings)
+              ? rings
+                  .map(ring => Array.isArray(ring)
+                    ? ring
+                        .map(point => toLatLng(point))
+                        .filter((pair): pair is [number, number] => pair !== null)
+                    : [])
+                  .filter(ring => ring.length > 1)
+              : [];
+
+            if (coordinates.length > 0) {
+              L.polygon(coordinates, {
+                color: boundaryStyle.color,
+                fillColor: boundaryStyle.fillColor,
+                fillOpacity: boundaryStyle.fillOpacity,
+                weight: boundaryStyle.weight,
+                opacity: 0.95,
+                interactive: false,
+              }).addTo(scanLayerGroupRef.current!);
+            }
+            return;
+          }
+
+          if (shape.type === 'LineString') {
+            const points = (shape.coordinates as unknown[] | undefined) ?? [];
+            const coordinates = points.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null);
+            if (coordinates.length > 1) {
+              L.polyline(coordinates, {
+                color: boundaryStyle.color,
+                weight: boundaryStyle.weight + 0.6,
+                opacity: 0.95,
+                interactive: false,
+              }).addTo(scanLayerGroupRef.current!);
+            }
+            return;
+          }
+
+          if (shape.type === 'MultiLineString') {
+            const lines = (shape.coordinates as unknown[] | undefined) ?? [];
+            lines.forEach(line => {
+              if (!Array.isArray(line)) return;
+              const coordinates = line.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null);
+              if (coordinates.length > 1) {
+                L.polyline(coordinates, {
+                  color: boundaryStyle.color,
+                  weight: boundaryStyle.weight + 0.6,
+                  opacity: 0.95,
+                  interactive: false,
+                }).addTo(scanLayerGroupRef.current!);
+              }
+            });
+            return;
+          }
+
+          if (shape.type === 'MultiPolygon') {
+            const polygons = (shape.coordinates as unknown[] | undefined) ?? [];
+            polygons.forEach(polygon => {
+              if (!Array.isArray(polygon)) return;
+              const coordinates = polygon
+                .map(ring => Array.isArray(ring)
+                  ? ring.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null)
+                  : [])
+                .filter(ring => ring.length > 1);
+
+              if (coordinates.length > 0) {
+                L.polygon(coordinates, {
+                  color: boundaryStyle.color,
+                  fillColor: boundaryStyle.fillColor,
+                  fillOpacity: boundaryStyle.fillOpacity,
+                  weight: boundaryStyle.weight,
+                  opacity: 0.95,
+                  interactive: false,
+                }).addTo(scanLayerGroupRef.current!);
+              }
+            });
+            return;
+          }
+
+          L.circleMarker([source.lat, source.lng], {
+            radius: 5,
+            color: display.color,
+            fillColor: display.color,
+            fillOpacity: 0.9,
+            weight: 2,
+          }).addTo(scanLayerGroupRef.current!);
+        };
+
+        drawFeature(geometry as { type: string; coordinates: unknown });
       });
     }
 

@@ -1,6 +1,6 @@
 import { geojson } from 'flatgeobuf';
 import waterDataUrl from '../../../assets/iran_water.fgb?url';
-import { GeoLocation, WaterDetectionResult } from '../../../core/types/forecast';
+import { GeoGeometry, GeoLocation, WaterDetectionResult } from '../../../core/types/forecast';
 
 interface WaterFeature {
   geometry: { type: string; coordinates: unknown } | null;
@@ -94,6 +94,8 @@ export class WaterDetectorService {
         lat: entry.point?.lat ?? coords.lat,
         lng: entry.point?.lon ?? coords.lng,
         title: 'منبع آب موجود در محدوده',
+        geometry: (entry.feature.geometry as GeoGeometry | null | undefined) ?? undefined,
+        properties: entry.feature.properties ?? undefined,
       }));
 
     return matches.filter((entry, index, array) => array.findIndex(item => item.lat === entry.lat && item.lng === entry.lng) === index);

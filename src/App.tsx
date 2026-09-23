@@ -372,6 +372,7 @@ export const App: React.FC = () => {
                   <input type="range" min={2} max={12} step={1} value={waterDisplaySeconds} onChange={event => setWaterDisplaySeconds(Number(event.target.value))} className="w-full accent-amber-gold" />
                 </label>
                 <label className="settings-toggle settings-toggle--featured mt-4"><span className="settings-toggle-icon"><MapPinned /></span><span><b>نمایش منابع در محدوده</b><small>منابع آب روی نقشه قابل مشاهده باشند</small></span><input type="checkbox" checked={showNearbyWaterSources} onChange={() => setShowNearbyWaterSources(value => !value)} /></label>
+                <label className="settings-toggle settings-toggle--featured mt-2"><span className="settings-toggle-icon"><MapPinned /></span><span><b>نمایش مرز دقیق منابع آبی</b><small>پلی‌گون و خط‌های آب به‌جای نقطه‌های سبز نمایش داده شوند</small></span><input aria-label="نمایش مرز دقیق منابع آبی" type="checkbox" checked={showWaterMarkers} onChange={() => setShowWaterMarkers(value => !value)} /></label>
               </div>
 
               <div className="settings-panel settings-panel--violet">

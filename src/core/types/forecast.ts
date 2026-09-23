@@ -1,10 +1,19 @@
 export type TargetFishSpecies = 'carp' | 'trout' | 'pike' | 'zander';
 export type HabitatType = 'shallow_reservoir' | 'deep_dam' | 'river' | 'sea_coastal';
 
+export type GeoGeometryType = 'Point' | 'LineString' | 'MultiLineString' | 'Polygon' | 'MultiPolygon';
+
+export interface GeoGeometry {
+  type: GeoGeometryType;
+  coordinates: unknown;
+}
+
 export interface GeoLocation {
   lat: number;
   lng: number;
   title?: string;
+  geometry?: GeoGeometry;
+  properties?: Record<string, string | null | undefined>;
 }
 
 export interface WaterDetectionResult {
