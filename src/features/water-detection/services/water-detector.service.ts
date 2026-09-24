@@ -47,6 +47,7 @@ export class WaterDetectorService {
     'https://overpass.private.coffee/api/interpreter',
   ];
   private static readonly cache = new Map<string, { expiresAt: number; result: WaterDetectionResult }>();
+  private static readonly bboxCache = new Map<string, { expiresAt: number; features: WaterFeature[] }>();
   private static readonly inFlight = new Map<string, Promise<WaterDetectionResult>>();
 
   public static async evaluateHydrography(coords: GeoLocation): Promise<WaterDetectionResult> {
@@ -189,6 +190,12 @@ export class WaterDetectorService {
   }
 
   private static async queryWaterFeatures(bbox: BoundingBox): Promise<WaterFeature[]> {
+    const cacheKey = `${bbox.minX.toFixed(5)}:${bbox.minY.toFixed(5)}:${bbox.maxX.toFixed(5)}:${bbox.maxY.toFixed(5)}`;
+    const cached = this.bboxCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.features;
+    }
+
     const features: WaterFeature[] = [];
 
     try {
@@ -196,6 +203,7 @@ export class WaterDetectorService {
       for await (const feature of iterator) {
         features.push(feature as WaterFeature);
       }
+      this.bboxCache.set(cacheKey, { expiresAt: Date.now() + 600000, features });
       return features;
     } catch {
       try {
@@ -203,7 +211,9 @@ export class WaterDetectorService {
         if (!response.ok) return [];
         const buffer = await response.arrayBuffer();
         const collection = geojson.deserialize(new Uint8Array(buffer), bbox as never) as { features?: WaterFeature[] };
-        return collection.features ?? [];
+        const results = collection.features ?? [];
+        this.bboxCache.set(cacheKey, { expiresAt: Date.now() + 600000, features: results });
+        return results;
       } catch {
         return [];
       }

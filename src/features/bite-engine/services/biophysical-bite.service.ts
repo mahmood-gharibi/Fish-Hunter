@@ -219,24 +219,26 @@ export class BiophysicalBiteService {
   }
 
   private static evaluateSolunarGravity(): SolunarEvaluation {
-    // شبیه‌سازی چرخه ۲۹.۵۳ روزه قمری
     const now = new Date();
-    const cycleDay = (now.getDate() + now.getMonth() * 30) % 29.53;
+    const localHour = now.getHours();
+    const localMinutes = now.getMinutes();
+    const localFraction = (localHour + localMinutes / 60) / 24;
+    const solarAdjustedDay = new Date(now.getTime() - now.getTimezoneOffset() * 60 * 1000);
+    const cycleDay = (solarAdjustedDay.getDate() + solarAdjustedDay.getMonth() * 30) % 29.53;
     const isFullOrNewMoon = cycleDay < 2 || (cycleDay > 13.5 && cycleDay < 16) || cycleDay > 28;
-    
-    // ساعات طلایی گرگ‌ومیش (سحر و غروب آفتاب)
-    const currentHour = now.getHours();
-    const isDawnOrDusk = (currentHour >= 5 && currentHour <= 7) || (currentHour >= 18 && currentHour <= 20);
+
+    const isDawnOrDusk = (localHour >= 5 && localHour <= 7) || (localHour >= 18 && localHour <= 20);
+    const isLocalFeedingWindow = (localHour >= 5 && localHour <= 9) || (localHour >= 17 && localHour <= 21);
 
     const isGoldenDoublePeak = isFullOrNewMoon && isDawnOrDusk;
-    const score = isGoldenDoublePeak ? 98 : isFullOrNewMoon ? 85 : isDawnOrDusk ? 75 : 50;
+    const score = isGoldenDoublePeak ? 98 : isFullOrNewMoon && isLocalFeedingWindow ? 88 : isDawnOrDusk ? 75 : 50 + Math.round(localFraction * 8);
 
     return {
       phaseName: isFullOrNewMoon ? 'ماه کامل / نو (اوج کشند گرانشی)' : 'تربیع ماه (گرانش نرمال)',
       moonIlluminationPercent: Math.round((Math.sin((cycleDay / 29.53) * Math.PI) ** 2) * 100),
-      isMajorFeedingPeriod: isFullOrNewMoon,
+      isMajorFeedingPeriod: isFullOrNewMoon && isLocalFeedingWindow,
       isGoldenDoublePeak,
-      score,
+      score: Math.min(100, Math.max(20, score)),
     };
   }
 

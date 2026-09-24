@@ -44,13 +44,14 @@ export const SonarOverlay: React.FC<SonarOverlayProps> = ({ isScanning, statusTe
         </div>
 
         {/* امواج پالس نوری سونار */}
-        <div className="absolute w-24 h-24 rounded-full border-2 border-cyan-neon animate-sonar-ping" />
+        <div className="absolute w-24 h-24 rounded-full border-2 border-cyan-neon animate-sonar-ping will-change-transform will-change-opacity" style={{ willChange: 'transform, opacity' }} />
 
         {/* پرتو چرخان ۳۶۰ درجه سونار */}
         <div
-          className="absolute inset-0 origin-center animate-radar-sweep pointer-events-none"
+          className="absolute inset-0 origin-center animate-radar-sweep pointer-events-none will-change-transform will-change-opacity"
           style={{
             background: 'conic-gradient(from 0deg, rgba(0,255,245,0.35) 0deg, rgba(0,173,181,0.08) 45deg, transparent 90deg, transparent 360deg)',
+            willChange: 'transform, opacity',
           }}
         />
 

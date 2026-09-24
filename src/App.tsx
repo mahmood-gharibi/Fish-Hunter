@@ -69,9 +69,12 @@ export const App: React.FC = () => {
   const [scanAnimation, setScanAnimation] = useState<boolean>(persistedState?.scanAnimation ?? DEFAULT_SCAN_SETTINGS.scanAnimation);
   const [persistentWaterSources, setPersistentWaterSources] = useState<GeoLocation[]>([]);
   const [hasSelectedPoint, setHasSelectedPoint] = useState<boolean>(false);
+  const [lastScannedCoords, setLastScannedCoords] = useState<GeoLocation | null>(null);
   const [hasRevealedWaterSources, setHasRevealedWaterSources] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [scanPulse, setScanPulse] = useState<{ coords: GeoLocation; color: 'green' | 'red'; radiusMeters: number; displaySeconds: number; sources?: GeoLocation[]; showWaterMarkers?: boolean } | null>(null);
+
+  const hasCurrentPointBeenScanned = !!lastScannedCoords && Math.abs(lastScannedCoords.lat - coords.lat) < 1e-7 && Math.abs(lastScannedCoords.lng - coords.lng) < 1e-7;
 
   const [waterResult, setWaterResult] = useState<WaterDetectionResult>(DEFAULT_WATER_RESULT);
 
@@ -102,13 +105,25 @@ export const App: React.FC = () => {
   }, [settingsOpen]);
 
   useEffect(() => {
-    setHasRevealedWaterSources(false);
+    if (!hasSelectedPoint) {
+      setHasRevealedWaterSources(false);
+      setPersistentWaterSources([]);
+      return;
+    }
+
+    if (!hasCurrentPointBeenScanned) {
+      setHasRevealedWaterSources(false);
+      setPersistentWaterSources([]);
+      return;
+    }
+
     let cancelled = false;
     if (!showNearbyWaterSources) {
-      setPersistentWaterSources([]);
+      setHasRevealedWaterSources(false);
       return () => { cancelled = true; };
     }
 
+    setHasRevealedWaterSources(true);
     WaterDetectorService.findWaterSourcesInRadius(coords, scanRadiusMeters).then(sources => {
       if (!cancelled) setPersistentWaterSources(sources);
     }).catch(() => {
@@ -116,7 +131,7 @@ export const App: React.FC = () => {
     });
 
     return () => { cancelled = true; };
-  }, [coords.lat, coords.lng, scanRadiusMeters, showNearbyWaterSources]);
+  }, [coords.lat, coords.lng, scanRadiusMeters, showNearbyWaterSources, hasSelectedPoint, hasCurrentPointBeenScanned]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -157,6 +172,8 @@ export const App: React.FC = () => {
       const waterStatus = waterOverride || await WaterDetectorService.evaluateHydrography(targetCoords);
       const nearbySources = await WaterDetectorService.findWaterSourcesInRadius(targetCoords, scanRadiusMeters);
       setWaterResult(waterStatus);
+      setPersistentWaterSources(nearbySources);
+      setLastScannedCoords(targetCoords);
       setHasRevealedWaterSources(true);
       setScanPulse({ coords: targetCoords, color: waterStatus.hasWater ? 'green' : 'red', radiusMeters: scanRadiusMeters, displaySeconds: SCAN_DISPLAY_SECONDS, sources: nearbySources, showWaterMarkers: showWaterMarkers && showNearbyWaterSources });
 
@@ -215,6 +232,7 @@ export const App: React.FC = () => {
       const position = await GeolocationService.getCurrentPosition();
       setCoords(position);
       setHasSelectedPoint(true);
+      setLastScannedCoords(null);
       setHasRevealedWaterSources(false);
       setMapFocusRequest({ lat: position.lat, lng: position.lng, zoom: 15 });
     } finally {
@@ -224,6 +242,7 @@ export const App: React.FC = () => {
 
   const handleCheckPoint = async () => {
     setHasSelectedPoint(true);
+    setLastScannedCoords(coords);
     setMapFocusRequest({ lat: coords.lat, lng: coords.lng, zoom: 14, fitRadiusMeters: scanRadiusMeters });
     await runDeepDiagnostics(coords);
   };
@@ -281,6 +300,8 @@ export const App: React.FC = () => {
       setMapFocusRequest({ lat: nearest.lat, lng: nearest.lng, zoom: 14 });
     }
     const nearbySources = await WaterDetectorService.findWaterSourcesInRadius(nearest, scanRadiusMeters);
+    setPersistentWaterSources(nearbySources);
+    setHasRevealedWaterSources(true);
     setScanPulse({ coords: nearest, color: 'green', radiusMeters: scanRadiusMeters, displaySeconds: SCAN_DISPLAY_SECONDS, sources: nearbySources, showWaterMarkers: showWaterMarkers && showNearbyWaterSources });
   };
 
@@ -309,6 +330,7 @@ export const App: React.FC = () => {
         onSelectCoords={c => {
           setCoords(c);
           setHasSelectedPoint(true);
+          setLastScannedCoords(null);
           setHasRevealedWaterSources(false);
         }}
         onLocateMe={handleLocateMe}
@@ -319,7 +341,15 @@ export const App: React.FC = () => {
         mapFocusRequest={mapFocusRequest}
         onMapFocusHandled={() => setMapFocusRequest(null)}
         scanPulse={scanPulse}
-        scanOverlay={{ coords, radiusMeters: scanRadiusMeters, sources: hasRevealedWaterSources ? persistentWaterSources : [], showWaterMarkers: showNearbyWaterSources, opacity: scanOpacity / 100, animate: scanAnimation, visible: showScanArea && hasSelectedPoint }}
+        scanOverlay={{
+          coords,
+          radiusMeters: scanRadiusMeters,
+          sources: hasSelectedPoint && hasCurrentPointBeenScanned && hasRevealedWaterSources && showNearbyWaterSources ? persistentWaterSources : [],
+          showWaterMarkers: hasSelectedPoint && hasCurrentPointBeenScanned && showNearbyWaterSources && showWaterMarkers,
+          opacity: scanOpacity / 100,
+          animate: scanAnimation,
+          visible: showScanArea && hasSelectedPoint,
+        }}
         onSettingsToggle={() => setSettingsOpen(value => !value)}
       />
 
@@ -363,8 +393,11 @@ export const App: React.FC = () => {
                   <div><span className="text-[10px] font-black tracking-[0.16em] text-amber-gold/70">WATER SOURCES</span><h4 id="water-settings-title" className="mt-1 text-base font-black text-slate-50">نمایش منابع آب</h4></div>
                 </div>
                 <div className="mt-4 space-y-2">
-                  <label className="group grid min-h-[3.55rem] grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-amber-gold/20 bg-amber-gold/[.06] px-3 py-2.5 text-slate-200 transition-colors hover:border-amber-gold/40"><span className="grid h-7 w-7 place-items-center rounded-lg bg-white/[.06] text-amber-gold"><MapPinned className="h-4 w-4" /></span><span><b className="block text-xs">نمایش منابع آب نزدیک</b><small className="mt-1 block text-[10px] text-slate-500">منابع آب اطراف روی نقشه قابل مشاهده باشند</small></span><input className="h-5 w-5 accent-amber-gold" type="checkbox" checked={showNearbyWaterSources} onChange={() => setShowNearbyWaterSources(value => !value)} /></label>
-                  <label className={`group grid min-h-[3.55rem] grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border px-3 py-2.5 text-slate-200 transition-colors ${showNearbyWaterSources ? 'border-amber-gold/20 bg-amber-gold/[.06] hover:border-amber-gold/40' : 'cursor-not-allowed border-white/5 bg-white/[.02] opacity-45'}`}><span className="grid h-7 w-7 place-items-center rounded-lg bg-white/[.06] text-amber-gold"><MapPinned className="h-4 w-4" /></span><span><b className="block text-xs">نمایش شکل واقعی منابع آب</b><small className="mt-1 block text-[10px] text-slate-500">رودخانه، دریاچه و آب‌بندان به‌صورت مرز واقعی</small></span><input aria-label="نمایش شکل واقعی منابع آب" className="h-5 w-5 accent-amber-gold" type="checkbox" checked={showWaterMarkers} disabled={!showNearbyWaterSources} onChange={() => setShowWaterMarkers(value => !value)} /></label>
+                  <label className="group grid min-h-[3.55rem] grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-amber-gold/20 bg-amber-gold/[.06] px-3 py-2.5 text-slate-200 transition-colors hover:border-amber-gold/40"><span className="grid h-7 w-7 place-items-center rounded-lg bg-white/[.06] text-amber-gold"><MapPinned className="h-4 w-4" /></span><span><b className="block text-xs">نمایش منابع آب نزدیک</b><small className="mt-1 block text-[10px] text-slate-500">منابع آب اطراف روی نقشه قابل مشاهده باشند</small></span><input aria-label="نمایش منابع آب نزدیک" data-testid="nearby-water-toggle" className="h-5 w-5 accent-amber-gold" type="checkbox" checked={showNearbyWaterSources} onChange={() => setShowNearbyWaterSources(value => !value)} /></label>
+                  <label className={`group grid min-h-[3.55rem] grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border px-3 py-2.5 text-slate-200 transition-colors ${showNearbyWaterSources && hasSelectedPoint ? 'border-amber-gold/20 bg-amber-gold/[.06] hover:border-amber-gold/40' : 'cursor-not-allowed border-white/5 bg-white/[.02] opacity-45'}`}><span className="grid h-7 w-7 place-items-center rounded-lg bg-white/[.06] text-amber-gold"><MapPinned className="h-4 w-4" /></span><span><b className="block text-xs">نمایش شکل واقعی منابع آب</b><small className="mt-1 block text-[10px] text-slate-500">رودخانه، دریاچه و آب‌بندان به‌صورت مرز واقعی</small></span><input aria-label="نمایش شکل واقعی منابع آب" data-testid="water-boundary-toggle" className="h-5 w-5 accent-amber-gold" type="checkbox" checked={showWaterMarkers && showNearbyWaterSources && hasSelectedPoint} disabled={!showNearbyWaterSources || !hasSelectedPoint} onChange={() => {
+                    if (!showNearbyWaterSources || !hasSelectedPoint) return;
+                    setShowWaterMarkers(value => !value);
+                  }} /></label>
                 </div>
               </section>
 

@@ -22,14 +22,15 @@ test('app does not scan on first load and only starts after explicit user action
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
-  await expect(page.getByRole('button', { name: 'بررسی این نقطه', exact: true })).toBeVisible();
+  await expect(page.locator('.leaflet-container')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('button', { name: 'بررسی این نقطه', exact: true })).toBeVisible({ timeout: 10000 });
   await expect(page.getByText('هنوز پیش‌بینی‌ای برای این نقطه آماده نیست.')).toBeVisible();
   await expect(page.getByText('در حال بررسی نقطه انتخابی...')).toHaveCount(0);
   await expect(page.locator('.scan-radar-boundary')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'بررسی این نقطه', exact: true }).click();
   await expect(page.getByText('در حال بررسی نقطه انتخابی...')).toBeVisible();
-  await expect(page.locator('.scan-radar-boundary')).toBeVisible();
+  await expect(page.locator('.scan-radar-boundary')).toBeVisible({ timeout: 10000 });
 });
 
 test('selected map point and GPS trigger scan only after the user clicks check point', async ({ page }) => {
@@ -48,11 +49,40 @@ test('water-shape toggle is available in settings and can be turned off', async 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
-  await page.getByRole('button', { name: 'تنظیمات', exact: true }).click();
-  await expect(page.getByText('نمایش شکل واقعی منابع آب', { exact: false })).toBeVisible();
+  await expect(page.locator('.leaflet-container')).toBeVisible({ timeout: 10000 });
 
-  await page.getByLabel('نمایش شکل واقعی منابع آب').uncheck();
-  await expect(page.getByLabel('نمایش شکل واقعی منابع آب')).not.toBeChecked();
+  const shapeToggle = page.getByTestId('water-boundary-toggle');
+  const nearbyToggle = page.getByTestId('nearby-water-toggle');
+
+  await page.getByRole('button', { name: 'تنظیمات', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 10000 });
+  await expect(shapeToggle).toBeDisabled();
+
+  await page.getByRole('button', { name: 'بستن تنظیمات' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.locator('.leaflet-container').click({ position: { x: 200, y: 300 } });
+
+  await page.getByRole('button', { name: 'تنظیمات', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 10000 });
+
+  await nearbyToggle.uncheck();
+  await expect(nearbyToggle).not.toBeChecked();
+  await expect(shapeToggle).toBeDisabled();
+
+  await nearbyToggle.check();
+  await expect(nearbyToggle).toBeChecked();
+  await expect(shapeToggle).toBeEnabled();
+
+  await shapeToggle.check();
+  await expect(shapeToggle).toBeChecked();
+
+  await shapeToggle.uncheck();
+  await expect(shapeToggle).not.toBeChecked();
+
+  await nearbyToggle.uncheck();
+  await expect(nearbyToggle).not.toBeChecked();
+  await expect(shapeToggle).toBeDisabled();
 });
 
 test('mobile portrait layout renders map and sheet without clipping', async ({ page }) => {

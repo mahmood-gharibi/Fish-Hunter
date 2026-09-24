@@ -30,3 +30,11 @@ logs/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Playwright و خروجی تست
+playwright-report/
+test-results/
+
+# خروجی‌های تست‌های E2E
+**/test-results/
+**/playwright-report/

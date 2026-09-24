@@ -64,6 +64,7 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
   const scanLayerGroupRef = useRef<L.LayerGroup | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const resizeRafRef = useRef<number | null>(null);
+  const geolocationWatchIdRef = useRef<number | null>(null);
   const [isLayerMenuOpen, setIsLayerMenuOpen] = useState(false);
 
   const getFishIcon = (zoom: number = 14) => {
@@ -188,11 +189,47 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
     });
     resizeObserver.observe(mapContainerRef.current);
 
+    if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+      geolocationWatchIdRef.current = navigator.geolocation.watchPosition(() => undefined, () => undefined, {
+        enableHighAccuracy: true,
+        maximumAge: 60000,
+        timeout: 15000,
+      });
+    }
+
     return () => {
       resizeObserver.disconnect();
       if (resizeRafRef.current !== null) {
         cancelAnimationFrame(resizeRafRef.current);
         resizeRafRef.current = null;
+      }
+      if (geolocationWatchIdRef.current !== null && typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(geolocationWatchIdRef.current);
+        geolocationWatchIdRef.current = null;
+      }
+      if (scanCircleRef.current) {
+        scanCircleRef.current.remove();
+        scanCircleRef.current = null;
+      }
+      if (radarMarkerRef.current) {
+        radarMarkerRef.current.remove();
+        radarMarkerRef.current = null;
+      }
+      if (scanLayerGroupRef.current) {
+        scanLayerGroupRef.current.clearLayers();
+        scanLayerGroupRef.current = null;
+      }
+      if (tileLayerRef.current) {
+        tileLayerRef.current.remove();
+        tileLayerRef.current = null;
+      }
+      if (markerRef.current) {
+        markerRef.current.remove();
+        markerRef.current = null;
+      }
+      if (suggestedMarkerRef.current) {
+        suggestedMarkerRef.current.remove();
+        suggestedMarkerRef.current = null;
       }
       map.remove();
       if (mapInstanceRef.current === map) {
@@ -333,41 +370,105 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
     }).addTo(scanLayerGroupRef.current);
     scanCircleRef.current = circle;
 
-    if (display.showWaterMarkers !== false) {
-      (display.sources ?? []).forEach(source => {
-        const geometry = (source as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
-        if (!geometry || !geometry.type) {
-          L.circleMarker([source.lat, source.lng], {
-            radius: 5,
-            color: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
-            fillColor: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
-            fillOpacity: 0.9,
-            weight: 2,
-          }).addTo(scanLayerGroupRef.current!);
+    (display.sources ?? []).forEach(source => {
+      const geometry = (source as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
+      if (!geometry || !geometry.type) {
+        L.circleMarker([source.lat, source.lng], {
+          radius: 5,
+          color: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+          fillColor: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+          fillOpacity: 0.9,
+          weight: 2,
+        }).addTo(scanLayerGroupRef.current!);
+        return;
+      }
+
+      if (!display.showWaterMarkers) {
+        L.circleMarker([source.lat, source.lng], {
+          radius: 5,
+          color: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+          fillColor: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+          fillOpacity: 0.9,
+          weight: 2,
+        }).addTo(scanLayerGroupRef.current!);
+        return;
+      }
+
+      const toLatLng = (point: unknown): [number, number] | null => {
+        if (!Array.isArray(point) || point.length < 2) return null;
+        const [lon, lat] = point as [number, number];
+        if (typeof lon !== 'number' || typeof lat !== 'number') return null;
+        return [lat, lon];
+      };
+
+      const drawFeature = (shape: { type: string; coordinates: unknown }) => {
+        const boundaryStyle = getWaterBoundaryStyle(source as { geometry?: { type?: string }; properties?: Record<string, string | null | undefined> });
+
+        if (shape.type === 'Polygon') {
+          const rings = shape.coordinates as unknown[] | undefined;
+          const coordinates = Array.isArray(rings)
+            ? rings
+                .map(ring => Array.isArray(ring)
+                  ? ring
+                      .map(point => toLatLng(point))
+                      .filter((pair): pair is [number, number] => pair !== null)
+                  : [])
+                .filter(ring => ring.length > 1)
+            : [];
+
+          if (coordinates.length > 0) {
+            L.polygon(coordinates, {
+              color: boundaryStyle.color,
+              fillColor: boundaryStyle.fillColor,
+              fillOpacity: boundaryStyle.fillOpacity,
+              weight: boundaryStyle.weight,
+              opacity: 0.95,
+              interactive: false,
+            }).addTo(scanLayerGroupRef.current!);
+          }
           return;
         }
 
-        const toLatLng = (point: unknown): [number, number] | null => {
-          if (!Array.isArray(point) || point.length < 2) return null;
-          const [lon, lat] = point as [number, number];
-          if (typeof lon !== 'number' || typeof lat !== 'number') return null;
-          return [lat, lon];
-        };
+        if (shape.type === 'LineString') {
+          const points = (shape.coordinates as unknown[] | undefined) ?? [];
+          const coordinates = points.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null);
+          if (coordinates.length > 1) {
+            L.polyline(coordinates, {
+              color: boundaryStyle.color,
+              weight: boundaryStyle.weight + 0.6,
+              opacity: 0.95,
+              interactive: false,
+            }).addTo(scanLayerGroupRef.current!);
+          }
+          return;
+        }
 
-        const drawFeature = (shape: { type: string; coordinates: unknown }) => {
-          const boundaryStyle = getWaterBoundaryStyle(source as { geometry?: { type?: string }; properties?: Record<string, string | null | undefined> });
+        if (shape.type === 'MultiLineString') {
+          const lines = (shape.coordinates as unknown[] | undefined) ?? [];
+          lines.forEach(line => {
+            if (!Array.isArray(line)) return;
+            const coordinates = line.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null);
+            if (coordinates.length > 1) {
+              L.polyline(coordinates, {
+                color: boundaryStyle.color,
+                weight: boundaryStyle.weight + 0.6,
+                opacity: 0.95,
+                interactive: false,
+              }).addTo(scanLayerGroupRef.current!);
+            }
+          });
+          return;
+        }
 
-          if (shape.type === 'Polygon') {
-            const rings = shape.coordinates as unknown[] | undefined;
-            const coordinates = Array.isArray(rings)
-              ? rings
-                  .map(ring => Array.isArray(ring)
-                    ? ring
-                        .map(point => toLatLng(point))
-                        .filter((pair): pair is [number, number] => pair !== null)
-                    : [])
-                  .filter(ring => ring.length > 1)
-              : [];
+        if (shape.type === 'MultiPolygon') {
+          const polygons = (shape.coordinates as unknown[] | undefined) ?? [];
+          polygons.forEach(polygon => {
+            if (!Array.isArray(polygon)) return;
+            const coordinates = polygon
+              .map(ring => Array.isArray(ring)
+                ? ring.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null)
+                : [])
+              .filter(ring => ring.length > 1);
 
             if (coordinates.length > 0) {
               L.polygon(coordinates, {
@@ -379,76 +480,21 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
                 interactive: false,
               }).addTo(scanLayerGroupRef.current!);
             }
-            return;
-          }
+          });
+          return;
+        }
 
-          if (shape.type === 'LineString') {
-            const points = (shape.coordinates as unknown[] | undefined) ?? [];
-            const coordinates = points.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null);
-            if (coordinates.length > 1) {
-              L.polyline(coordinates, {
-                color: boundaryStyle.color,
-                weight: boundaryStyle.weight + 0.6,
-                opacity: 0.95,
-                interactive: false,
-              }).addTo(scanLayerGroupRef.current!);
-            }
-            return;
-          }
+        L.circleMarker([source.lat, source.lng], {
+          radius: 5,
+          color: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+          fillColor: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
+          fillOpacity: 0.9,
+          weight: 2,
+        }).addTo(scanLayerGroupRef.current!);
+      };
 
-          if (shape.type === 'MultiLineString') {
-            const lines = (shape.coordinates as unknown[] | undefined) ?? [];
-            lines.forEach(line => {
-              if (!Array.isArray(line)) return;
-              const coordinates = line.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null);
-              if (coordinates.length > 1) {
-                L.polyline(coordinates, {
-                  color: boundaryStyle.color,
-                  weight: boundaryStyle.weight + 0.6,
-                  opacity: 0.95,
-                  interactive: false,
-                }).addTo(scanLayerGroupRef.current!);
-              }
-            });
-            return;
-          }
-
-          if (shape.type === 'MultiPolygon') {
-            const polygons = (shape.coordinates as unknown[] | undefined) ?? [];
-            polygons.forEach(polygon => {
-              if (!Array.isArray(polygon)) return;
-              const coordinates = polygon
-                .map(ring => Array.isArray(ring)
-                  ? ring.map(point => toLatLng(point)).filter((pair): pair is [number, number] => pair !== null)
-                  : [])
-                .filter(ring => ring.length > 1);
-
-              if (coordinates.length > 0) {
-                L.polygon(coordinates, {
-                  color: boundaryStyle.color,
-                  fillColor: boundaryStyle.fillColor,
-                  fillOpacity: boundaryStyle.fillOpacity,
-                  weight: boundaryStyle.weight,
-                  opacity: 0.95,
-                  interactive: false,
-                }).addTo(scanLayerGroupRef.current!);
-              }
-            });
-            return;
-          }
-
-          L.circleMarker([source.lat, source.lng], {
-            radius: 5,
-            color: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
-            fillColor: display.color === 'red' ? '#ff4f6d' : '#22d3a7',
-            fillOpacity: 0.9,
-            weight: 2,
-          }).addTo(scanLayerGroupRef.current!);
-        };
-
-        drawFeature(geometry as { type: string; coordinates: unknown });
-      });
-    }
+      drawFeature(geometry as { type: string; coordinates: unknown });
+    });
 
     const cleanup = scanPulse ? window.setTimeout(() => {
       scanLayerGroupRef.current?.clearLayers();

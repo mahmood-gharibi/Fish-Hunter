@@ -120,9 +120,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   // حالت ۲: کشف آب و رندر نتایج کامل هوشمند
   return (
     <div
-      className={`forecast-sheet fixed ${isDetailsOpen ? 'forecast-sheet-expanded inset-0' : 'bottom-0 inset-x-0'} z-[500] bg-marine-900/95 backdrop-blur-xl border-t border-marine-700/80 ${isDetailsOpen ? '' : 'rounded-t-3xl'} shadow-2xl transition-all duration-300 flex flex-col`}
+      className={`forecast-sheet fixed ${isDetailsOpen ? 'forecast-sheet-expanded inset-0' : 'bottom-0 inset-x-0'} z-[500] bg-marine-900/95 backdrop-blur-xl border-t border-marine-700/80 ${isDetailsOpen ? '' : 'rounded-t-3xl'} shadow-2xl transition-all duration-300 flex flex-col pb-[env(safe-area-inset-bottom)]`}
     >
-      {!isDetailsOpen && <div className="w-12 h-1.5 bg-marine-700 rounded-full mt-3 mb-1 mx-auto" />}
+      {!isDetailsOpen && <div className="w-12 h-1.5 bg-marine-700 rounded-full mt-3 mb-1 mx-auto touch-action-none" />}
       <div className={`flex items-center justify-between gap-3 px-4 ${isDetailsOpen ? 'pt-5 pb-3' : 'pt-3 pb-2'}`}>
         <div className="text-[11px] font-medium text-slate-400 truncate">منبع آب ثبت‌شده در فایل ایران</div>
         {isDetailsOpen && <button type="button" onClick={() => setIsDetailsOpen(false)} className="min-h-12 min-w-12 rounded-xl border border-marine-700 bg-marine-850 text-slate-100" aria-label="بستن اطلاعات بیشتر"><ChevronDown className="w-5 h-5 mx-auto" /></button>}
