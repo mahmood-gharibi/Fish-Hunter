@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   WaterDetectionResult,
   BiteCalculationResult,
@@ -59,7 +59,23 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   onAnalyzeSuggestedWater,
 }) => {
   const [isDetailsOpen, setIsDetailsOpen] = useState<boolean>(false);
+  const detailsPanelRef = useRef<HTMLDivElement>(null);
+  const detailsTriggerRef = useRef<HTMLButtonElement>(null);
   const updatedLabel = lastUpdated ? lastUpdated.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }) : 'هنوز ثبت نشده';
+
+  useEffect(() => {
+    if (!isDetailsOpen) return;
+
+    detailsPanelRef.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsDetailsOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      detailsTriggerRef.current?.focus();
+    };
+  }, [isDetailsOpen]);
 
   if (waterResult.detectionStatus === 'unknown') {
     return (
@@ -120,12 +136,34 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   // حالت ۲: کشف آب و رندر نتایج کامل هوشمند
   return (
     <div
+      ref={detailsPanelRef}
+      role={isDetailsOpen ? 'dialog' : undefined}
+      aria-modal={isDetailsOpen ? true : undefined}
+      aria-labelledby={isDetailsOpen ? 'forecast-details-title' : undefined}
+      tabIndex={isDetailsOpen ? -1 : undefined}
+      onKeyDown={event => {
+        if (!isDetailsOpen || event.key !== 'Tab') return;
+        const focusable = event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]');
+        const first = focusable.item(0);
+        const last = focusable.item(focusable.length - 1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }}
       className={`forecast-sheet fixed ${isDetailsOpen ? 'forecast-sheet-expanded inset-0' : 'bottom-0 inset-x-0'} z-[500] bg-marine-900/95 backdrop-blur-xl border-t border-marine-700/80 ${isDetailsOpen ? '' : 'rounded-t-3xl'} shadow-2xl transition-all duration-300 flex flex-col pb-[env(safe-area-inset-bottom)]`}
     >
       {!isDetailsOpen && <div className="w-12 h-1.5 bg-marine-700 rounded-full mt-3 mb-1 mx-auto touch-action-none" />}
       <div className={`flex items-center justify-between gap-3 px-4 ${isDetailsOpen ? 'pt-5 pb-3' : 'pt-3 pb-2'}`}>
-        <div className="text-[11px] font-medium text-slate-400 truncate">منبع آب ثبت‌شده در فایل ایران</div>
-        {isDetailsOpen && <button type="button" onClick={() => setIsDetailsOpen(false)} className="min-h-12 min-w-12 rounded-xl border border-marine-700 bg-marine-850 text-slate-100" aria-label="بستن اطلاعات بیشتر"><ChevronDown className="w-5 h-5 mx-auto" /></button>}
+        <div className="forecast-sheet__heading">
+          {isDetailsOpen && <p>FISHCAST / FORECAST</p>}
+          <h2 id="forecast-details-title">{isDetailsOpen ? 'جزئیات پیش‌بینی' : waterResult.waterBodyName || 'منبع آب ثبت‌شده در فایل ایران'}</h2>
+          {isDetailsOpen && <span>{updatedLabel}</span>}
+        </div>
+        {isDetailsOpen && <button type="button" onClick={() => setIsDetailsOpen(false)} className="forecast-details-close" aria-label="بستن اطلاعات بیشتر"><ChevronDown aria-hidden="true" /></button>}
       </div>
 
       {analysisError && !isScanning && (
@@ -159,40 +197,73 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             <MapPin className="w-4 h-4 ml-1" />بررسی نقطه‌ی پیشنهادی
           </TouchButton>
         )}
-        <button type="button" onClick={() => setIsDetailsOpen(true)} className="mx-3 mb-3 min-h-10 rounded-xl border border-marine-700/70 text-sm font-bold text-slate-200 flex items-center justify-center gap-2"><Info className="w-4 h-4 text-cyan-neon" />اطلاعات بیشتر</button>
+        <button ref={detailsTriggerRef} type="button" aria-haspopup="dialog" aria-expanded={isDetailsOpen} onClick={() => setIsDetailsOpen(true)} className="forecast-details-trigger"><Info aria-hidden="true" />اطلاعات بیشتر<ChevronDown aria-hidden="true" /></button>
       </>}
 
       {/* ناحیه محتوا و اسکرول عمودی */}
-      {isDetailsOpen && <div id="forecast-details" className="flex-1 min-h-0 overflow-y-auto px-4 pb-8 space-y-4">
+      {isDetailsOpen && <div id="forecast-details" className="forecast-details-content">
         {!isScanning && !analysisError && biteResult && (
           <>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-xl bg-marine-850 border border-marine-700/60 p-3"><div className="flex items-center gap-1.5 text-xs text-slate-400"><Thermometer className="w-4 h-4 text-amber-gold" />دمای تخمینی آب</div><p className="mt-2 font-bold text-slate-100">{biteResult.factors.find(f => f.id === 'water_temp')?.displayValue || '--'}</p></div>
-            </div>
-            <div className="rounded-xl bg-cyan-brand/10 border border-cyan-brand/30 p-3 flex items-start gap-2"><MapPin className="w-5 h-5 text-cyan-neon shrink-0 mt-0.5" /><p className="text-sm leading-6 text-slate-100 m-0">{biteResult.windwardShoreText}</p></div>
-            <div className="flex items-center justify-between text-[11px] text-slate-400"><span>آخرین به‌روزرسانی: {updatedLabel}</span><span>{isScanning ? 'در حال تحلیل...' : 'داده‌ها آماده‌اند'}</span></div>
-            <TouchButton variant="accent" size="lg" className="w-full min-h-12" onClick={onCheckPoint} disabled={isScanning}><MapPin className="w-5 h-5 ml-2" />{isScanning ? 'در حال بررسی...' : 'بررسی این نقطه'}</TouchButton>
-            {isDetailsOpen && <div className="flex items-center gap-2 bg-marine-850 p-1 rounded-xl border border-marine-700/60 overflow-x-auto">
-              {(['carp', 'trout', 'pike', 'zander'] as TargetFishSpecies[]).map(sp => <button key={sp} type="button" aria-pressed={species === sp} onClick={() => onSelectSpecies(sp)} className={`min-h-12 min-w-[76px] px-3 rounded-lg text-xs font-bold transition-all ${species === sp ? 'bg-cyan-brand text-marine-950 shadow-md' : 'text-slate-400'}`}>{sp === 'carp' ? 'کپور' : sp === 'trout' ? 'قزل‌آلا' : sp === 'pike' ? 'اردک‌ماهی' : 'سوف'}</button>)}
-            </div>}
-            {isDetailsOpen && <>
-            <div className="flex items-center gap-2 bg-marine-850 p-1 rounded-xl border border-marine-700/60 overflow-x-auto">
-              {(['shallow_reservoir', 'deep_dam', 'river', 'sea_coastal'] as HabitatType[]).map(type => <button key={type} type="button" aria-pressed={habitat === type} onClick={() => onSelectHabitat(type)} className={`min-h-12 min-w-[92px] px-2 rounded-lg text-xs font-bold ${habitat === type ? 'bg-amber-gold text-marine-950' : 'text-slate-400'}`}>{type === 'shallow_reservoir' ? 'آب‌بندان' : type === 'deep_dam' ? 'سد عمیق' : type === 'river' ? 'رودخانه' : 'ساحلی'}</button>)}
-            </div>
-            {biteResult.isHardCapped && biteResult.hardCapReason && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">{biteResult.hardCapReason}</div>}
-            {/* تایم‌لاین ۲۴ ساعته */}
-            <HourlyTimeline items={hourlyItems} />
+            <section className="forecast-detail-overview" aria-label="شاخص‌های اصلی">
+              <div className="forecast-detail-score">
+                <span>شاخص شرایط صید</span>
+                <strong style={{ color: biteResult.colorHex }}>{biteResult.totalBiteScore.toLocaleString('fa-IR')}٪</strong>
+                <small>{biteResult.ratingLabel}</small>
+              </div>
+              <div className="forecast-detail-metric">
+                <span><Clock3 aria-hidden="true" />بهترین ساعت</span>
+                <strong>{bestHour?.timeLabel || 'نامشخص'}</strong>
+              </div>
+              <div className="forecast-detail-metric">
+                <span><Thermometer aria-hidden="true" />دمای تخمینی آب</span>
+                <strong>{biteResult.factors.find(factor => factor.id === 'water_temp')?.displayValue || '--'}</strong>
+              </div>
+            </section>
 
-            {/* ماتریس ۵ فاکتور اصلی */}
-            <FactorBreakdown factors={biteResult.factors} />
+            <section className="forecast-detail-shore" aria-label="پیشنهاد برای محل پرتاب">
+              <MapPin aria-hidden="true" />
+              <div><h3>محل پرتاب پیشنهادی</h3><p>{biteResult.windwardShoreText}</p></div>
+            </section>
 
-            {/* راهنمای تاکتیکی پرتاب */}
-            <TacticalGuide
-              species={species}
-              windwardShoreText={biteResult.windwardShoreText}
-              waterTemp={biteResult.factors.find(f => f.id === 'water_temp')?.score || 18}
-            />
-            </>}
+            <div className="forecast-detail-meta">
+              <span>آخرین به‌روزرسانی: {updatedLabel}</span>
+              <span>داده‌ها آماده‌اند</span>
+            </div>
+
+            <TouchButton variant="accent" size="lg" className="w-full min-h-12" onClick={onCheckPoint} disabled={isScanning}>
+              <MapPin className="w-5 h-5 ml-2" />{isScanning ? 'در حال بررسی...' : 'بررسی این نقطه'}
+            </TouchButton>
+
+            <fieldset className="forecast-choice-group">
+              <legend>گونه هدف</legend>
+              <div className="forecast-segmented-control">
+                {(['carp', 'trout', 'pike', 'zander'] as TargetFishSpecies[]).map(sp => <button key={sp} type="button" aria-pressed={species === sp} onClick={() => onSelectSpecies(sp)}>{sp === 'carp' ? 'کپور' : sp === 'trout' ? 'قزل‌آلا' : sp === 'pike' ? 'اردک‌ماهی' : 'سوف'}</button>)}
+              </div>
+            </fieldset>
+            <fieldset className="forecast-choice-group">
+              <legend>نوع زیستگاه</legend>
+              <div className="forecast-segmented-control">
+                {(['shallow_reservoir', 'deep_dam', 'river', 'sea_coastal'] as HabitatType[]).map(type => <button key={type} type="button" aria-pressed={habitat === type} onClick={() => onSelectHabitat(type)}>{type === 'shallow_reservoir' ? 'آب‌بندان' : type === 'deep_dam' ? 'سد عمیق' : type === 'river' ? 'رودخانه' : 'ساحلی'}</button>)}
+              </div>
+            </fieldset>
+
+            {biteResult.isHardCapped && biteResult.hardCapReason && <div className="forecast-hard-cap">{biteResult.hardCapReason}</div>}
+            <section className="forecast-detail-section" aria-labelledby="hourly-forecast-title">
+              <h3 id="hourly-forecast-title">پیش‌بینی ساعتی</h3>
+              <HourlyTimeline items={hourlyItems} />
+            </section>
+            <section className="forecast-detail-section" aria-labelledby="factor-breakdown-title">
+              <h3 id="factor-breakdown-title">عوامل مؤثر</h3>
+              <FactorBreakdown factors={biteResult.factors} />
+            </section>
+            <section className="forecast-detail-section" aria-labelledby="tactical-guide-title">
+              <h3 id="tactical-guide-title">راهنمای تاکتیکی</h3>
+              <TacticalGuide
+                species={species}
+                windwardShoreText={biteResult.windwardShoreText}
+                waterTemp={biteResult.factors.find(factor => factor.id === 'water_temp')?.score || 18}
+              />
+            </section>
           </>
         )}
       </div>}

@@ -65,7 +65,6 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const resizeRafRef = useRef<number | null>(null);
   const geolocationWatchIdRef = useRef<number | null>(null);
-  const [isLayerMenuOpen, setIsLayerMenuOpen] = useState(false);
 
   const getFishIcon = (zoom: number = 14) => {
     const scale = Math.min(1.35, Math.max(0.72, 0.82 + (zoom - 12) * 0.11));
@@ -514,32 +513,34 @@ export const FullscreenMap: React.FC<FullscreenMapProps> = ({
     <div className="relative h-full min-h-0 w-full">
       <div ref={mapContainerRef} className="relative z-0 h-full min-h-0 w-full" />
 
-      <div className="absolute left-4 top-4 z-[450] flex flex-col items-start gap-2">
+      <div className="map-control-rail" role="group" aria-label="ابزارهای نقشه">
         <TileLayerSwitch
           currentTile={currentTile}
           onChange={onChangeTile}
-          isOpen={isLayerMenuOpen}
-          onOpenChange={setIsLayerMenuOpen}
         />
 
-        <div className="flex flex-col gap-2">
+        <div className="map-control-actions" role="group" aria-label="موقعیت و تنظیمات">
           <button
             type="button"
             onClick={onLocateMe}
             disabled={isLocating}
-            className={`z-[450] flex h-11 w-11 items-center justify-center rounded-full border border-cyan-brand/55 bg-marine-950/90 text-cyan-neon shadow-lg shadow-cyan-brand/10 backdrop-blur-md ring-1 ring-cyan-brand/15 transition-all duration-300 ease-out active:scale-95 disabled:opacity-60 ${isLayerMenuOpen ? 'translate-y-[3.75rem]' : 'translate-y-0'}`}
+            className="map-control-button map-control-button--locate"
             aria-label="موقعیت من"
+            aria-busy={isLocating}
           >
-            <Navigation className={`w-5 h-5 ${isLocating ? 'animate-spin text-amber-gold' : ''}`} />
+            <Navigation aria-hidden="true" className={isLocating ? 'animate-spin' : ''} />
+            <span className="map-control-tooltip" aria-hidden="true">موقعیت من</span>
           </button>
 
           <button
             type="button"
             onClick={onSettingsToggle}
-            className={`z-[450] flex h-11 w-11 items-center justify-center rounded-full border border-violet-400/55 bg-marine-950/90 text-violet-200 shadow-lg shadow-violet-500/10 backdrop-blur-md ring-1 ring-violet-400/15 transition-all duration-300 ease-out active:scale-95 ${isLayerMenuOpen ? 'translate-y-[3.75rem]' : 'translate-y-0'}`}
+            className="map-control-button map-control-button--settings"
             aria-label="تنظیمات"
+            aria-haspopup="dialog"
           >
-            <Settings className="h-5 w-5" />
+            <Settings aria-hidden="true" />
+            <span className="map-control-tooltip" aria-hidden="true">تنظیمات نقشه</span>
           </button>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Activity, MapPinned, Radar, RotateCcw, ScanLine, Settings2, Timer, Waves, X } from 'lucide-react';
 import { GeoLocation, WaterDetectionResult, BiteCalculationResult, HourlyForecastItem, TargetFishSpecies, HabitatType } from './core/types/forecast';
 import { FullscreenMap } from './features/map/components/FullscreenMap';
@@ -72,6 +72,7 @@ export const App: React.FC = () => {
   const [lastScannedCoords, setLastScannedCoords] = useState<GeoLocation | null>(null);
   const [hasRevealedWaterSources, setHasRevealedWaterSources] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const settingsDialogRef = useRef<HTMLDialogElement>(null);
   const [scanPulse, setScanPulse] = useState<{ coords: GeoLocation; color: 'green' | 'red'; radiusMeters: number; displaySeconds: number; sources?: GeoLocation[]; showWaterMarkers?: boolean } | null>(null);
 
   const hasCurrentPointBeenScanned = !!lastScannedCoords && Math.abs(lastScannedCoords.lat - coords.lat) < 1e-7 && Math.abs(lastScannedCoords.lng - coords.lng) < 1e-7;
@@ -96,12 +97,11 @@ export const App: React.FC = () => {
   }, [scanPulse]);
 
   useEffect(() => {
-    if (!settingsOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSettingsOpen(false);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
+    const dialog = settingsDialogRef.current;
+    if (!dialog) return;
+
+    if (settingsOpen && !dialog.open) dialog.showModal();
+    if (!settingsOpen && dialog.open) dialog.close();
   }, [settingsOpen]);
 
   useEffect(() => {
@@ -353,23 +353,54 @@ export const App: React.FC = () => {
         onSettingsToggle={() => setSettingsOpen(value => !value)}
       />
 
+      <header className="field-hud" aria-label="اطلاعات نقطه صید">
+        <div className="field-hud__brand">
+          <span className="field-hud__mark"><Waves aria-hidden="true" /></span>
+          <span className="field-hud__wordmark">FISHCAST<small>FIELD NOTES / IRAN</small></span>
+          <span className="field-hud__live"><i aria-hidden="true" />ACTIVE</span>
+        </div>
+        <div className="field-hud__place">
+          <div>
+            <p>نقطه فعال</p>
+            <h1>{coords.title || 'موقعیت انتخابی'}</h1>
+          </div>
+          <span className="field-hud__coordinates" dir="ltr">
+            {Math.abs(coords.lat).toFixed(4)}° {coords.lat >= 0 ? 'N' : 'S'}<br />
+            {Math.abs(coords.lng).toFixed(4)}° {coords.lng >= 0 ? 'E' : 'W'}
+          </span>
+        </div>
+        <div className="field-hud__footer">
+          <span><MapPinned aria-hidden="true" />{waterResult.hasWater ? waterResult.waterBodyName : 'آب هنوز بررسی نشده'}</span>
+          <span>ZOOM {mapZoom}</span>
+        </div>
+      </header>
+
       <SonarOverlay isScanning={isScanning} statusText="در حال واکشی و آنالیز..." />
 
-      {settingsOpen && (
-        <div className="fixed inset-0 z-[700] bg-marine-950/80 backdrop-blur-sm" onClick={() => setSettingsOpen(false)}>
-          <aside role="dialog" aria-modal="true" aria-labelledby="settings-title" className="absolute inset-y-0 right-0 flex w-[min(35rem,94vw)] flex-col overflow-y-auto border-l border-cyan-brand/20 bg-marine-950 shadow-2xl shadow-black/60" onClick={event => event.stopPropagation()}>
-            <div className="sticky top-0 z-10 border-b border-cyan-brand/15 bg-marine-950/95 px-5 py-5 backdrop-blur-xl md:px-7">
+      <dialog
+        ref={settingsDialogRef}
+        className="settings-dialog"
+        aria-labelledby="settings-title"
+        onClose={() => setSettingsOpen(false)}
+        onClick={event => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+          <div className="settings-dialog__panel">
+            <div className="settings-dialog__header">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-brand">FISHCAST / SETTINGS</p>
                   <h3 id="settings-title" className="mt-2 text-2xl font-black text-slate-50">تنظیمات نقشه</h3>
                   <p className="mt-1 text-xs text-slate-400">تغییرات به‌صورت خودکار ذخیره می‌شوند</p>
                 </div>
-                <button type="button" onClick={() => setSettingsOpen(false)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition-colors hover:border-cyan-brand/50 hover:text-cyan-neon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-neon" aria-label="بستن تنظیمات"><X className="h-4 w-4" /></button>
+                <form method="dialog">
+                  <button type="submit" className="settings-dialog__close" aria-label="بستن تنظیمات"><X className="h-4 w-4" /></button>
+                </form>
               </div>
             </div>
 
-            <div className="flex-1 space-y-5 p-5 md:p-7">
+            <div className="settings-dialog__content">
               <section className="rounded-2xl border border-cyan-brand/30 bg-cyan-brand/[.08] p-4 shadow-lg shadow-cyan-brand/5" aria-labelledby="search-settings-title">
                 <div className="flex items-center gap-3">
                   <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-cyan-neon/40 bg-marine-950/50 text-cyan-neon"><Radar className="h-5 w-5" /></div>
@@ -415,9 +446,8 @@ export const App: React.FC = () => {
 
               <button type="button" onClick={resetScanSettings} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[.03] text-xs font-bold text-slate-300 transition-colors hover:border-cyan-brand/40 hover:text-cyan-neon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-neon"><RotateCcw className="h-4 w-4" /> بازنشانی تنظیمات</button>
             </div>
-          </aside>
-        </div>
-      )}
+          </div>
+      </dialog>
 
       <BottomSheet
         waterResult={waterResult}

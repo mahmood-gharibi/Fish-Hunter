@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Layers3, Map, Satellite } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Layers3, Map, MapPinned, Mountain, Satellite } from 'lucide-react';
 
 export type TileProvider = 'base' | 'topo' | 'satellite' | 'voyager';
 
@@ -18,6 +18,8 @@ export const TileLayerSwitch: React.FC<TileLayerSwitchProps> = ({
 }) => {
   const [internalOpen, setInternalOpen] = useState(false);
   const menuOpen = isOpen ?? internalOpen;
+  const switchRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   const setMenuOpen = (nextOpen: boolean) => {
     if (onOpenChange) {
@@ -29,40 +31,68 @@ export const TileLayerSwitch: React.FC<TileLayerSwitchProps> = ({
 
   const options: { id: TileProvider; label: string; icon: React.ReactNode }[] = [
     { id: 'base', label: 'نقشه پایه', icon: <Map className="w-3.5 h-3.5" /> },
-    { id: 'topo', label: 'توپوگرافی', icon: <Map className="w-3.5 h-3.5" /> },
+    { id: 'topo', label: 'توپوگرافی', icon: <Mountain className="w-3.5 h-3.5" /> },
     { id: 'satellite', label: 'ماهواره‌ای', icon: <Satellite className="w-3.5 h-3.5" /> },
+    { id: 'voyager', label: 'Voyager', icon: <MapPinned className="w-3.5 h-3.5" /> },
   ];
 
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setMenuOpen(false);
+      toggleRef.current?.focus();
+    };
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !switchRef.current?.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+    };
+  }, [menuOpen]);
+
   return (
-    <div className="map-layer-switch relative z-[500] flex flex-col items-start gap-2">
+    <div ref={switchRef} className="map-layer-switch">
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => setMenuOpen(!menuOpen)}
-        className="map-layer-toggle relative z-[510] flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-brand/50 bg-marine-950/90 text-cyan-neon shadow-lg shadow-cyan-brand/10 backdrop-blur-md transition-transform duration-300 ease-out active:scale-95"
+        className="map-layer-toggle map-control-button"
         aria-label="انتخاب لایه نقشه"
+        title="انتخاب لایه نقشه"
         aria-expanded={menuOpen}
+        aria-controls="map-layer-options"
       >
-        <Layers3 className="h-5 w-5" />
+        <Layers3 aria-hidden="true" />
       </button>
 
-      {menuOpen && <div className="map-layer-menu relative z-[520] flex flex-col gap-1.5 transition-all duration-300 ease-out" role="menu">
+      <div id="map-layer-options" className="map-layer-menu" role="group" aria-label="نوع نقشه" hidden={!menuOpen}>
         {options.map(opt => (
           <button
             key={opt.id}
             type="button"
-            onClick={() => { onChange(opt.id); setMenuOpen(false); }}
-            className={`map-layer-option flex h-11 w-11 items-center justify-center rounded-xl border backdrop-blur-md transition-all ${
-              currentTile === opt.id
-                ? 'border-cyan-brand bg-cyan-brand text-marine-950 shadow-md shadow-cyan-brand/20'
-                : 'border-marine-700/80 bg-marine-900/95 text-slate-300 hover:text-white'
-            }`}
-            aria-label={opt.label}
-            role="menuitem"
+            onClick={() => {
+              onChange(opt.id);
+              setMenuOpen(false);
+              toggleRef.current?.focus();
+            }}
+            className={`map-layer-option${currentTile === opt.id ? ' is-selected' : ''}`}
+            aria-pressed={currentTile === opt.id}
           >
-            {opt.icon}
+            <span className="map-layer-option__icon" aria-hidden="true">{opt.icon}</span>
+            <span className="map-layer-option__label">{opt.label}</span>
+            {currentTile === opt.id && <Check className="map-layer-option__check" aria-hidden="true" />}
           </button>
         ))}
-      </div>}
+      </div>
     </div>
   );
 };
