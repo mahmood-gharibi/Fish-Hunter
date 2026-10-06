@@ -1,0 +1,25 @@
+---
+description: Branch before work, and ask before commit or push
+alwaysApply: true
+---
+
+# Git workflow
+
+These rules apply only in this repository. Follow them for every task.
+
+## Branch first
+
+Create a new branch before changing files, running edits, or starting implementation.
+
+- Base it on the current branch unless the user names a different base.
+- Use a short name that matches the task, such as `feat/hourly-timeline` or `fix/scan-radius`.
+- If a task branch already exists for this request, stay on it.
+
+## Ask before commit and push
+
+Do not commit or push until the user explicitly approves that action in the current request.
+
+- Finish the work, then stop and ask whether to commit.
+- Ask again before pushing, even after a commit was approved.
+- A request to implement, fix, or write files is not approval to commit or push.
+- Never force-push, skip hooks, or change git config.
