@@ -23,3 +23,14 @@ Do not commit or push until the user explicitly approves that action in the curr
 - Ask again before pushing, even after a commit was approved.
 - A request to implement, fix, or write files is not approval to commit or push.
 - Never force-push, skip hooks, or change git config.
+
+## Pull requests
+
+When you open a pull request:
+
+- Set the assignee to the GitHub user who created the branch. If you created the branch for the person who asked for the work, assign that person (the authenticated GitHub account that requested it).
+- Add labels that match the change, using labels that already exist on the repository. Use `bug` for a fix, `enhancement` for a new feature, and `documentation` for docs or project rules. Add more than one only when each one clearly applies.
+
+## Issues
+
+When you are asked to create an issue, assign it to the person who asked you to create it. Use that person's GitHub login. Add labels the same way as for a pull request.
